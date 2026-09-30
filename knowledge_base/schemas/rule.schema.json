@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frr.local/schemas/rule.schema.json",
+  "title": "FRR Compliance Rule",
+  "type": "object",
+  "required": [
+    "rule_id",
+    "title",
+    "description",
+    "severity",
+    "category",
+    "affected_vendor",
+    "affected_product",
+    "config_check_logic",
+    "pass_condition",
+    "fail_condition",
+    "evidence_required",
+    "remediation",
+    "secure_config_example",
+    "references",
+    "mapped_standards",
+    "version",
+    "status"
+  ],
+  "properties": {
+    "rule_id": {"type": "string"},
+    "title": {"type": "string"},
+    "description": {"type": "string"},
+    "severity": {"enum": ["critical", "high", "medium", "low", "info"]},
+    "category": {"type": "string"},
+    "affected_vendor": {"type": "array", "items": {"type": "string"}},
+    "affected_product": {"type": "array", "items": {"type": "string"}},
+    "config_check_logic": {
+      "type": "object",
+      "required": ["operator"],
+      "properties": {
+        "operator": {
+          "enum": [
+            "field_equals",
+            "field_not_equals",
+            "field_contains",
+            "field_not_contains",
+            "field_exists",
+            "field_non_empty",
+            "field_lte",
+            "field_gte",
+            "policy_no_any_any",
+            "management_restricted"
+          ]
+        },
+        "path": {"type": "string"},
+        "value": {},
+        "values": {"type": "array"},
+        "restriction_path": {"type": "string"}
+      },
+      "additionalProperties": true
+    },
+    "pass_condition": {"type": "string"},
+    "fail_condition": {"type": "string"},
+    "evidence_required": {"type": "array", "items": {"type": "string"}},
+    "remediation": {"type": "string"},
+    "secure_config_example": {"type": "string"},
+    "references": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["title", "source"],
+        "properties": {
+          "title": {"type": "string"},
+          "source": {"type": "string"},
+          "url": {"type": "string"}
+        }
+      }
+    },
+    "mapped_standards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["standard", "control"],
+        "properties": {
+          "standard": {"type": "string"},
+          "control": {"type": "string"},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "version": {"type": "string"},
+    "status": {"enum": ["active", "draft", "archived", "disabled"]}
+  }
+}

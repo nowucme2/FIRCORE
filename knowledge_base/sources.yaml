@@ -1,0 +1,67 @@
+sources:
+  - source_id: pci_dss
+    name: PCI DSS
+    type: standard
+    official_url: https://www.pcisecuritystandards.org/document_library/
+    version: 4.0.1
+    fetch_method: manual_upload
+    checksum:
+    last_checked:
+    last_changed:
+    owner: compliance
+    status: manual_access_required
+  - source_id: nist_800_53
+    name: NIST SP 800-53 Rev. 5 OSCAL
+    type: standard
+    official_url: https://github.com/usnistgov/oscal-content/tree/main/nist.gov/SP800-53/rev5/json
+    version: rev5
+    fetch_method: html
+    checksum:
+    last_checked:
+    last_changed:
+    owner: compliance
+    status: connector_ready_for_build
+  - source_id: cis
+    name: CIS Benchmarks
+    type: standard
+    official_url: https://www.cisecurity.org/cis-benchmarks
+    version: current
+    fetch_method: manual_upload
+    checksum:
+    last_checked:
+    last_changed:
+    owner: compliance
+    status: licensed_or_terms_required
+  - source_id: disa_stig
+    name: DISA STIG Library
+    type: standard
+    official_url: https://public.cyber.mil/stigs/downloads/
+    version: current
+    fetch_method: html
+    checksum:
+    last_checked:
+    last_changed:
+    owner: compliance
+    status: connector_ready_for_build
+  - source_id: nvd
+    name: NIST National Vulnerability Database
+    type: standard
+    official_url: https://nvd.nist.gov/
+    version: current
+    fetch_method: api
+    checksum:
+    last_checked:
+    last_changed:
+    owner: vulnerability
+    status: connector_ready_for_build
+  - source_id: fortinet
+    name: Fortinet FortiOS Documentation
+    type: vendor
+    official_url: https://docs.fortinet.com/
+    version: current
+    fetch_method: html
+    checksum:
+    last_checked:
+    last_changed:
+    owner: firewall
+    status: connector_ready_for_build

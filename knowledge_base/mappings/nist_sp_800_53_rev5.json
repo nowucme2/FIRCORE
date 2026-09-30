@@ -1,0 +1,15 @@
+{
+  "standard": "NIST SP 800-53",
+  "version": "Rev. 5",
+  "source_status": "official free OSCAL connector planned",
+  "mappings": [
+    {"rule_id": "FRR-KB-MGMT-001", "control": "AC-17", "description": "Remote access is protected."},
+    {"rule_id": "FRR-KB-MGMT-002", "control": "IA-5", "description": "Authenticator management supports secure authentication."},
+    {"rule_id": "FRR-KB-MGMT-003", "control": "SC-12", "description": "Cryptographic key establishment and management."},
+    {"rule_id": "FRR-KB-LOG-001", "control": "AU-2", "description": "Auditable events are identified and logged."},
+    {"rule_id": "FRR-KB-NTP-001", "control": "AU-8", "description": "Audit records use synchronized time."},
+    {"rule_id": "FRR-KB-TLS-001", "control": "SC-13", "description": "Cryptographic protection is used."},
+    {"rule_id": "FRR-KB-POLICY-001", "control": "SC-7", "description": "Boundary communications are monitored and controlled."},
+    {"rule_id": "FRR-KB-MGMT-005", "control": "AC-17", "description": "Remote access is limited to authorized sources."}
+  ]
+}

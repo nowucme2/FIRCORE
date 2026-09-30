@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frr.local/schemas/source.schema.json",
+  "title": "FRR Knowledge Source",
+  "type": "object",
+  "required": [
+    "source_id",
+    "name",
+    "type",
+    "official_url",
+    "version",
+    "fetch_method",
+    "owner",
+    "status"
+  ],
+  "properties": {
+    "source_id": {"type": "string"},
+    "name": {"type": "string"},
+    "type": {"enum": ["standard", "vendor", "internal"]},
+    "official_url": {"type": "string"},
+    "version": {"type": "string"},
+    "fetch_method": {"enum": ["api", "rss", "html", "pdf", "manual_upload"]},
+    "checksum": {"type": ["string", "null"]},
+    "last_checked": {"type": ["string", "null"]},
+    "last_changed": {"type": ["string", "null"]},
+    "owner": {"type": "string"},
+    "status": {"type": "string"}
+  }
+}

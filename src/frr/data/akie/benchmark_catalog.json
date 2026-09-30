@@ -1,0 +1,3315 @@
+{
+  "catalog_id": "frr-akie-benchmark-catalog",
+  "catalog_version": "2026.09",
+  "update_model": "AKIE keeps versioned benchmark records. New versions become active after validation; older versions remain archived so historical reports can prove which benchmark was used.",
+  "benchmarks": [
+    {
+      "id": "frr-baseline",
+      "name": "FRR Firewall Security Baseline",
+      "version": "2026.07",
+      "status": "active",
+      "category": "internal",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Vendor-neutral firewall and router security baseline.",
+      "virtual_constructs": [],
+      "controls": [
+        {
+          "id": "FRR-POLICY-001",
+          "enabled": true,
+          "title": "Allow rule permits any source, destination and service: {policy_name}",
+          "severity": "high",
+          "ease": "trivial",
+          "fix": "planned",
+          "description": "An enabled allow rule permits broad source, destination, and service scope.",
+          "impact": "A rule this broad passes traffic the rest of the rulebase was written to stop, because it matches before the narrower rules below it. Any host the source covers can reach any service on any destination the rule allows, so the segmentation the firewall exists to enforce is not enforced for this path.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Remove the rule, or replace it with the specific flows it was added for. An any/any/any allow matches before every rule below it, so the rest of the rulebase cannot constrain what it permits. Confirm business ownership before withdrawing production access."
+        },
+        {
+          "id": "FRR-LOG-001",
+          "enabled": true,
+          "title": "Allow rule does not log: {policy_name}",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "An enabled allow rule does not record matching traffic.",
+          "impact": "Traffic this rule permits leaves no record, so its use cannot be reviewed, its business need cannot be revalidated, and an incident that travelled this path cannot be reconstructed afterwards.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-2",
+              "description": "Identify and log auditable events."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-92, Guide to Computer Security Log Management",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/92/final"
+            }
+          ],
+          "recommendation": "Enable logging on the rule and forward events to the approved collector. Without it there is no record of what the rule permitted, so its business need cannot be reviewed and an incident cannot be reconstructed."
+        },
+        {
+          "id": "FRR-MGMT-001",
+          "enabled": true,
+          "title": "Clear-text management service enabled ({services})",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The appliance answers an administrative protocol that carries credentials and session content without encryption. The title names the services found on this device.",
+          "impact": "Administrative credentials and session content cross the network in clear text and can be captured by anyone able to observe the traffic. A captured administrative credential gives full control of the device.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Disable the cleartext administrative service and use its encrypted equivalent (SSH for Telnet, HTTPS for HTTP). Confirm no automation depends on the cleartext service before removing it."
+        },
+        {
+          "id": "FRR-MGMT-002",
+          "enabled": true,
+          "title": "Clear-text SNMP enabled",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "SNMP was detected as an enabled management service. Confirm that only SNMPv3 with approved access restrictions is used.",
+          "impact": "SNMP exposes device and configuration detail to anyone who can reach it with a valid community string. Version 1 and 2c carry that string in clear text, so it can be captured and replayed for unauthorised monitoring access.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 3414, User-based Security Model for SNMPv3",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc3414"
+            }
+          ],
+          "recommendation": "Confirm SNMP is required. If it is, remove every v1/v2c community, use v3 with authentication and privacy, restrict it to a read-only view, and permit it only from the monitoring network."
+        },
+        {
+          "id": "FRR-POLICY-002",
+          "enabled": true,
+          "title": "Duplicate rules in the rulebase",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "Multiple enabled security policies have the same source, destination, service, and action. Duplicate policies increase rulebase complexity.",
+          "impact": "Two rules matching the same traffic mean a change to one of them silently fails to take effect, because the first still matches. Access is then withdrawn on paper and still live on the device.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Remove the duplicate. Two rules matching the same traffic mean a later change to one of them silently fails to take effect, because the first rule still matches."
+        },
+        {
+          "id": "FRR-POLICY-003",
+          "enabled": true,
+          "title": "Rule is shadowed by an earlier rule: {policy_name}",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "A rule above this one matches all of its traffic, so the device never uses this rule.",
+          "impact": "This rule never takes effect, so the access it was written to grant or deny is not what the device actually does. A control believed to be in place is absent, and the discrepancy is invisible unless the order is read.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "The earlier rule matches all of this rule's traffic, so this rule never takes effect. Remove it, or reorder the pair if the later rule is the one intended to apply."
+        },
+        {
+          "id": "FRR-RESILIENCE-001",
+          "enabled": true,
+          "title": "No high availability configured",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "involved",
+          "description": "No high availability configuration was extracted. Confirm whether the firewall is expected to run as a standalone device or as part of an HA pair.",
+          "impact": "If this device fails, traffic it filters stops or is routed around it. A firewall with no confirmed peer is a single point of failure for both connectivity and enforcement.",
+          "compliance": [
+            {
+              "framework": "Internal Standard",
+              "control": "FRR-HA-1",
+              "description": "Critical firewall deployments should document resilience design."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Confirm with the customer whether this device is required to be redundant. If it is, configure and test the cluster; if not, record the approved exception.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-FILTER-001",
+          "enabled": true,
+          "title": "No network filtering rules configured",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "No security policy or filtering rulebase was extracted for this review target. Confirm whether filtering is configured elsewhere or unsupported by the parser.",
+          "impact": "No rule-level conclusion in this report applies to this target. Its filtering posture is unassessed, and the absence of findings must not be read as an absence of exposure.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Supply an export containing the rulebase. Absence of filtering rules in the file is not evidence that the device filters nothing, and no rule-level conclusion in this report applies to a rulebase that was not read.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-ADMIN-001",
+          "enabled": true,
+          "title": "No administrative session timeout configured",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The parser did not confirm an administrative session timeout of 10 minutes or less.",
+          "impact": "An administrative session left open on an unattended workstation stays authenticated and usable. Anyone with access to that screen inherits the administrator's control of the device without needing a credential.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Set an explicit idle timeout on every administrative access path, including the console. Where the export is silent the platform default applies, and that default is not stated in the file.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-AUTH-001",
+          "enabled": true,
+          "title": "No password policy configured",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The parser did not confirm a strong local password policy for this review target.",
+          "impact": "Without an enforced policy, administrator passwords may be short, reused or never changed, which leaves the device's primary access control dependent on individual choice rather than an enforced standard.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.6",
+              "description": "Password and authentication policies should meet approved strength requirements."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ],
+          "recommendation": "Configure and evidence the password policy: minimum length, character classes, ageing and reuse. Where authentication is centralized, capture the policy enforced by the identity provider rather than the device.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-LOG-002",
+          "enabled": true,
+          "title": "No syslog destination configured",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "The parser did not confirm a global logging destination or central log forwarding.",
+          "impact": "Events stay on the device, where they are limited in volume and lost on reboot or compromise. There is no independent record for investigation, and no alerting on what the firewall observes.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-6",
+              "description": "Review and analyze audit records."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-92, Guide to Computer Security Log Management",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/92/final"
+            }
+          ],
+          "recommendation": "Configure a syslog destination and prove delivery on the collector, not just intent in the configuration. Record the retention applied to this log source.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-LOG-004",
+          "enabled": true,
+          "title": "Traffic logging is suppressed at device level ({event_count} event types)",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The device is configured not to emit the syslog events that record traffic being permitted or denied. Logging may be enabled and a collector configured, yet no record of traffic is produced.",
+          "impact": "Traffic the firewall permits and traffic it drops leave no record anywhere. Rule use cannot be reviewed, a business need cannot be revalidated, and an incident that crossed this device cannot be reconstructed. Per-rule logging settings cannot compensate, because the suppression applies after them.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-2",
+              "description": "Identify and log auditable events."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "10.2",
+              "description": "Record audit logs for all access to system components."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco ASA Syslog Messages Guide",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/td/docs/security/asa/syslog/b_syslog.html"
+            },
+            {
+              "title": "NIST SP 800-92, Guide to Computer Security Log Management",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/92/final"
+            }
+          ],
+          "recommendation": "Remove the suppression for the connection and denial events, or confirm the managing console records connections in its place and that those records reach the approved collector."
+        },
+        {
+          "id": "FRR-MGMT-003",
+          "enabled": true,
+          "title": "No encrypted management service configured",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The parser did not confirm SSH or HTTPS management access.",
+          "impact": "The export does not show how this device is administered. If administration relies on a clear-text service, credentials are exposed; either way the management path is unproven and cannot be signed off.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Enable the encrypted management service (SSH/HTTPS) and confirm the cleartext equivalents are off. A device with no confirmed secure path is administered over something, and the export does not say what.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-MGMT-004",
+          "enabled": true,
+          "title": "Clear-text management service exposed on an interface",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "An interface allows cleartext management services such as HTTP or Telnet.",
+          "impact": "Anyone able to reach this interface can attempt administrative login over an unencrypted channel, and capture the credentials of a legitimate administrator who does the same.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Remove the cleartext service from the interface's permitted access list. An interface facing users or the internet should offer no administrative service at all."
+        },
+        {
+          "id": "FRR-POLICY-004",
+          "enabled": true,
+          "title": "Disabled rule left in the rulebase: {policy_name}",
+          "severity": "info",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "Disabled policies remain in the rulebase and should be reviewed for cleanup or documented exception.",
+          "impact": "The rule permits nothing today, but it is one toggle from live and is rarely re-reviewed at the moment somebody re-enables it, typically during an incident and outside change control.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Remove the rule if it is no longer needed. A disabled rule permits nothing today but is one toggle from live, and it is rarely re-reviewed when somebody re-enables it during an incident."
+        },
+        {
+          "id": "FRR-POLICY-005",
+          "enabled": true,
+          "title": "Deny rule does not log: {policy_name}",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "A deny policy does not record dropped traffic, reducing investigation evidence.",
+          "impact": "Dropped traffic leaves no record, discarding exactly the evidence needed to tell a misconfiguration apart from an attack, and to show what the firewall rejected.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-2",
+              "description": "Identify and log auditable events."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-92, Guide to Computer Security Log Management",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/92/final"
+            }
+          ],
+          "recommendation": "Enable logging on the deny rule. An unlogged deny discards the evidence of what was rejected, which is the record needed to distinguish a misconfiguration from an attack."
+        },
+        {
+          "id": "FRR-POLICY-006",
+          "enabled": true,
+          "title": "Allow rule permits any source address: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow policy uses any/all source scope.",
+          "impact": "Every host that can reach this device may use this rule, including hosts in segments never intended to have the access. The rule's only remaining limits are its destination and service.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Replace the unrestricted source with the specific hosts, groups or networks that need the access. Where the rule serves many sources, define an address group so the intent is visible in the rulebase."
+        },
+        {
+          "id": "FRR-POLICY-007",
+          "enabled": true,
+          "title": "Allow rule permits any destination address: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow policy uses any/all destination scope.",
+          "impact": "The rule's permitted sources can reach any destination the device can route to, so the rule's only real control is its service. Traffic can be directed at systems the rule was never written for.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Name the destination hosts or networks the rule is meant to reach. An unrestricted destination means the rule's only real control is its service."
+        },
+        {
+          "id": "FRR-POLICY-008",
+          "enabled": true,
+          "title": "Allow rule permits any service: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow policy uses any/all service scope.",
+          "impact": "The rule permits every port between its source and destination, so any service running on those hosts is reachable, including services added later that nobody reviewed against this rule.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Replace the unrestricted service with the specific ports the application uses. Confirm the port list with the application owner rather than inferring it from observed traffic alone."
+        },
+        {
+          "id": "FRR-POLICY-009",
+          "enabled": true,
+          "title": "Allow rule exposes a clear-text service: {policy_name}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow policy includes clear-text services such as Telnet, FTP, HTTP, or TFTP.",
+          "impact": "Credentials and session data on this path cross the network unencrypted and can be captured or modified in transit. A captured credential is then reusable against the destination system.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Move the flow to the encrypted equivalent \u2014 SSH for Telnet, HTTPS for HTTP, SFTP or FTPS for FTP, LDAPS for LDAP \u2014 and remove the cleartext rule once the migration is confirmed."
+        },
+        {
+          "id": "FRR-POLICY-010",
+          "enabled": true,
+          "title": "Allow rule exposes remote desktop (RDP): {policy_name}",
+          "severity": "medium",
+          "ease": "trivial",
+          "fix": "planned",
+          "description": "An allow policy includes RDP. Confirm business justification, source restriction, logging, and exposure path.",
+          "impact": "Remote Desktop is a primary target for brute force, credential stuffing and ransomware staging. Exposed across a trust boundary it is a direct, interactive route onto the destination host.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Restrict RDP to a management network and require a jump host or broker. RDP exposed across a trust boundary is a primary route for credential reuse and lateral movement."
+        },
+        {
+          "id": "FRR-POLICY-011",
+          "enabled": true,
+          "title": "Allow rule exposes a database service: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow policy includes a database protocol. Confirm segmentation, source restriction, logging, and business justification.",
+          "impact": "The database is reachable directly, bypassing the application tier and its access controls. An attacker who reaches it can read or modify data using database credentials alone.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Confirm the database flow is required, restrict it to named application hosts, and front the database with an application tier where the design allows. A database should not be reachable from a user segment."
+        },
+        {
+          "id": "FRR-INTF-001",
+          "enabled": true,
+          "title": "Interface has no security zone",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "An enabled interface has no zone extracted. Confirm segmentation and policy attachment.",
+          "impact": "An interface with no zone is not covered by zone-based policy, so traffic crossing it may be governed by rules nobody intended to apply to it, or by none at all.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-125B / segmentation guidance in SP 800-41 Rev. 1",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Assign the interface to a security zone. An unzoned interface is not covered by zone-based policy, so traffic across it may be governed by rules nobody intended to apply."
+        },
+        {
+          "id": "FRR-INTF-002",
+          "enabled": true,
+          "title": "Enabled interface has no IP address configured",
+          "severity": "info",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "An enabled interface has no IP address extracted. Confirm whether this is expected.",
+          "impact": "The interface's role cannot be determined from the export, so whether it carries traffic, and what policy governs it, is unconfirmed for this review.",
+          "compliance": [
+            {
+              "framework": "Internal Standard",
+              "control": "FRR-INTF-2",
+              "description": "Document interface addressing and role."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-125B / segmentation guidance in SP 800-41 Rev. 1",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Confirm whether the interface is in service. If it is, record its address; if it is not, shut it down so an unaddressed port cannot be brought up by patching alone."
+        },
+        {
+          "id": "FRR-ROUTE-001",
+          "enabled": true,
+          "title": "Default route sends unmatched traffic off the estate",
+          "severity": "info",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "A default route was extracted and should be validated against approved egress design.",
+          "impact": "All traffic with no more specific route leaves by this path. If the next hop is not the intended egress, traffic can bypass filtering or inspection that the design assumes it passes through.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Monitor and control boundary communications."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Confirm the default route's next hop and egress interface are the intended internet or upstream path, and that the traffic leaving by it is filtered."
+        },
+        {
+          "id": "FRR-ROUTE-002",
+          "enabled": true,
+          "title": "Static route states no egress interface",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "A static route was extracted without an associated interface.",
+          "impact": "The path depends on a recursive lookup that can change silently when another route is added, so traffic may later leave by an interface the design did not intend.",
+          "compliance": [
+            {
+              "framework": "Internal Standard",
+              "control": "FRR-ROUTE-2",
+              "description": "Document route next-hop and egress interface."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "State the egress interface on the static route. Without it the path depends on recursive lookup, which can change silently when another route is added.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-NAT-001",
+          "enabled": true,
+          "title": "NAT rules could not be matched to a firewall rule",
+          "severity": "info",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "A NAT policy was extracted and should be reviewed for public exposure and business justification.",
+          "impact": "A destination translation publishes an internal host to a wider network. Its exposure is then decided by the rulebase rather than by the translation, so it needs review against what is intended to be reachable.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Confirm the translation is intended and that the rulebase constrains what can reach the translated address. A destination NAT publishes an internal host, so its exposure is decided by the rule, not the translation."
+        },
+        {
+          "id": "FRR-VPN-001",
+          "enabled": true,
+          "title": "VPN peer address is not stated in the export",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "An enabled VPN configuration has no peer extracted.",
+          "impact": "A tunnel with no confirmed peer cannot be checked against the approved partner list, so whether it terminates where the design intends is unproven.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Monitor and control boundary communications."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-77 Rev. 1, Guide to IPsec VPNs",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/77/r1/final"
+            }
+          ],
+          "recommendation": "Record the peer address for the tunnel, or remove the tunnel if it is not in use. A peerless tunnel definition cannot be assessed and may still present a proposal set to a responder.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-CERT-001",
+          "enabled": true,
+          "title": "Certificate expiry date is not stated in the export",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "A certificate was extracted without expiry information.",
+          "impact": "An untracked certificate expires without warning, interrupting the service that presents it, and no owner is accountable for renewing it or for the trust chain it relies on.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Record the expiry date of every certificate in service and the service that presents it. Confirm a renewal owner and date exist for each one.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-ADMIN-002",
+          "enabled": true,
+          "title": "No hostname configured",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The parser did not confirm a device hostname.",
+          "impact": "Log correlation, certificate subjects and change records all depend on the device naming itself consistently. Without a hostname, events from this device are harder to attribute during an investigation.",
+          "compliance": [
+            {
+              "framework": "Internal Standard",
+              "control": "FRR-ADMIN-2",
+              "description": "Network devices should have documented identity."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Set a hostname that identifies the device. Log correlation, certificate subjects and change records all depend on the device naming itself consistently.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-SERVICE-001",
+          "enabled": true,
+          "title": "Service object {service_name} permits {scope}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "A custom service object restricts far less traffic than its definition implies.",
+          "impact": "Rules using this object permit far more than their name suggests. The rulebase reads as specific while the traffic it passes is not, so review of those rules is misled.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Narrow the service object to the ports the application uses. An object named for a port range it does not actually restrict is worse than an unnamed one, because the rulebase reads as specific while permitting everything."
+        },
+        {
+          "id": "FRR-MGMT-005",
+          "enabled": true,
+          "title": "Management access is not restricted by source address",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "Administrative access should be restricted to approved source networks or hosts.",
+          "impact": "Administrative access can be attempted from any network that can reach the device, so the management interface is exposed to every host on those paths rather than to the management network alone.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Restrict administrative access to the approved management networks using trusted hosts or a management ACL, then verify from outside that management does not answer.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-BANNER-001",
+          "enabled": true,
+          "title": "Login banner not configured ({missing})",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "Pre-login and post-login administrative banner messages should be configured where supported.",
+          "impact": "Without the approved notice, the organisation may be unable to demonstrate that unauthorised users were warned, which weakens the legal position following misuse.",
+          "compliance": [
+            {
+              "framework": "Internal Standard",
+              "control": "CLIENT-BANNER",
+              "description": "Administrative access should display approved notices."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Configure the approved legal banner on every administrative access path and capture the displayed text as evidence.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-SNMP-001",
+          "enabled": true,
+          "title": "SNMP access is not restricted to SNMPv3",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "SNMP should use SNMPv3 with restricted views and should not expose clear-text community strings.",
+          "impact": "Community strings crossing the network in clear text can be captured and replayed. Without a restricted view, a monitoring credential can read configuration detail beyond what monitoring requires.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 3414, User-based Security Model for SNMPv3",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc3414"
+            }
+          ],
+          "recommendation": "Use SNMPv3 with both authentication and privacy, bind each user to a read-only view that excludes configuration branches, and restrict the source to the monitoring network.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-NTP-001",
+          "enabled": true,
+          "title": "Time synchronisation is incomplete ({gaps})",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "NTP should be configured with at least two servers, and authenticated where the platform supports it. The title names the gaps actually measured on this device.",
+          "impact": "If the clock drifts, log timestamps stop matching other systems, incident timelines cannot be assembled across devices, and certificate validity checks become unreliable.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-8",
+              "description": "Use authoritative time sources for audit records."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 5905, Network Time Protocol Version 4",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc5905"
+            }
+          ],
+          "recommendation": "Configure the organization's approved time sources and confirm the device is synchronized. Log timestamps are only admissible if the clock is trustworthy.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-AAA-001",
+          "enabled": true,
+          "title": "No centralised authentication server configured",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "involved",
+          "description": "RADIUS or TACACS+ authentication should be configured for administrative access where required.",
+          "impact": "Administrator accounts are managed on the device rather than centrally, so joiners and leavers are handled per device, and access is not withdrawn everywhere when somebody leaves.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.2.1",
+              "description": "Assign and manage authentication credentials."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ],
+          "recommendation": "Move administrative authentication to the approved RADIUS/TACACS+ or identity provider, enforce MFA, and retain a limited, monitored break-glass local account.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-VPN-002",
+          "enabled": true,
+          "title": "VPN proposal is below baseline ({summary})",
+          "severity": "high",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "VPN profiles should use approved IKE, encryption, hashing, DH group, PFS, lifetime, and split-tunnel settings.",
+          "impact": "Traffic in the tunnel is protected by algorithms below the approved baseline, so its confidentiality depends on cryptography that is no longer considered sound against a capable attacker.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-77 Rev. 1, Guide to IPsec VPNs",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/77/r1/final"
+            }
+          ],
+          "recommendation": "Raise the proposal set to the approved baseline \u2014 IKEv2, AES-256, SHA-2, a modern DH group and PFS. Check which tunnels reference the profile before editing: proposal sets are usually shared."
+        },
+        {
+          "id": "FRR-VLAN-001",
+          "enabled": true,
+          "title": "VLAN interface is missing {gaps} ({interface})",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "An enabled VLAN interface is missing a zone, IP address, or provable security-policy binding.",
+          "impact": "A segment with no policy binding is not segmented by this device, so traffic to and from it may not be filtered as the network design assumes.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-125B / segmentation guidance in SP 800-41 Rev. 1",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Complete the VLAN interface's binding: assign the zone, record the address, and attach a policy. A segment with no policy binding is not segmented by this device.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-VLAN-002",
+          "enabled": true,
+          "title": "Inter-VLAN rule permits broad access: {policy_name}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "A provable path between different VLANs uses a broad source, destination, or service match.",
+          "impact": "The separation the VLANs were created to provide is not enforced on this path, so a host compromised in one segment can reach systems in the other.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict traffic between network segments to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-125B / segmentation guidance in SP 800-41 Rev. 1",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Restrict the inter-VLAN rule to the specific flows the segments need. Broad inter-VLAN access removes the reason the VLANs were separated."
+        },
+        {
+          "id": "FRR-VLAN-003",
+          "enabled": true,
+          "title": "Management services exposed on a non-management VLAN",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "Management services are enabled on a VLAN whose zone is not identified as management or out-of-band.",
+          "impact": "The device's management plane is reachable from a user or service segment, so any host compromised there can attempt to log in to the firewall itself.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-125B / segmentation guidance in SP 800-41 Rev. 1",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Remove administrative services from the non-management VLAN interface, and reach the device over the management segment instead."
+        },
+        {
+          "id": "FRR-REACH-001",
+          "enabled": true,
+          "title": "Allow rule has no matching route: {policy_name}",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "An enabled allow policy has a concrete destination, but no connected or static route to the effective post-NAT destination was extracted. Confirm dynamic routing and export completeness before concluding that traffic is unreachable.",
+          "impact": "The rule permits traffic the device shows no route for, so it is either dead and misleading in the rulebase, or it depends on a path this export does not show and cannot be verified.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict and validate network traffic paths according to business need."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Confirm the route that carries this permitted traffic. A rule that permits traffic the device cannot route is either dead or depends on a path this export does not show."
+        },
+        {
+          "id": "FRR-NAT-002",
+          "enabled": true,
+          "title": "Two NAT rules compete for the same address: {policy_name}",
+          "severity": "high",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "More than one extracted NAT policy matches the same policy endpoint. Translation selection and the resulting traffic destination require immediate validation.",
+          "impact": "Which translation applies is decided by selection order rather than by design, so the traffic may reach a different host than the rule intends, in a way that is not visible from the rule.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Control and monitor communications at external and internal boundaries."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Resolve the competing translations. When more than one NAT rule can apply, the effective address depends on evaluation order, so the rule's real exposure is not what it appears to be."
+        },
+        {
+          "id": "FRR-POLICY-012",
+          "enabled": true,
+          "title": "Rules partially overlap an earlier rule: {count} rules ({scope})",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "One or more later rules match traffic that partly overlaps an earlier rule with the same action, so part of that traffic never reaches them. This is rulebase hygiene rather than a security weakness: both rules take the same decision, and partial overlap is normal on a large rulebase. The whole class is reported as a single finding per evaluation scope, with one evidence row per affected rule, so that it does not crowd out the exposures in the report. A rule an earlier one fully covers is dead and is reported separately as a shadowed policy.",
+          "impact": "Each overlap means a change to the later rule may not take effect for traffic the earlier rule already matches, so edits made for a security or business reason can silently fail.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure, intentional network architecture and rulebase."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Review the overlapping rules in the conflict table. Ordinary on a large rulebase, but each overlap means a change to the later rule may not take effect for the traffic the earlier one already matches."
+        },
+        {
+          "id": "FRR-POLICY-013",
+          "enabled": true,
+          "title": "Rule contradicts an earlier rule of the opposite action: {policy_name}",
+          "severity": "high",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "A rule above this one takes the opposite action on all of its traffic, so this rule's allow or block never happens.",
+          "impact": "The rulebase both permits and denies the same traffic, and which applies depends on order. The intended decision for this flow is therefore unclear from the rulebase and may not be what is enforced.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict traffic using an approved and correctly ordered rulebase."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Resolve the conflict. An earlier rule with the opposite action matches part of this rule's traffic, so the rulebase permits and denies the same flow depending on order."
+        },
+        {
+          "id": "FRR-ADMIN-003",
+          "enabled": true,
+          "title": "Administrative session timeout is too long: {minutes} minutes",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The device confirms an administrative idle timeout longer than the 10 minute baseline, leaving unattended administrative sessions usable for longer than necessary.",
+          "impact": "An administrative session stays usable for longer than the standard allows after the administrator stops using it, extending the window in which an unattended screen can be used to control the device.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "8.2.8",
+              "description": "Re-authenticate idle sessions after at most 15 minutes."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Reduce the idle timeout to the approved limit. A long administrative session left open on an unattended workstation is a usable, authenticated foothold."
+        },
+        {
+          "id": "FRR-AUTH-002",
+          "enabled": true,
+          "title": "Password maximum age is too long: {days} days",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The password policy enforces expiry, but the configured lifetime is longer than the 90 day baseline.",
+          "impact": "A compromised administrator password stays valid for longer than the standard allows, extending the period in which stolen credentials remain usable.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.9",
+              "description": "Change passwords at least once every 90 days where they are the only authentication factor."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ],
+          "recommendation": "Reduce the password lifetime to the approved limit, or record the approved exception where a compensating control such as MFA is in place."
+        },
+        {
+          "id": "FRR-BANNER-002",
+          "enabled": true,
+          "title": "No post-login banner configured",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The device explicitly disables the post-login banner, so administrators do not receive the approved acceptable-use notice after authenticating.",
+          "impact": "An authenticated administrator is not shown the acceptable-use notice, so the organisation cannot demonstrate that the terms of use were presented on this access path.",
+          "compliance": [
+            {
+              "framework": "Internal Standard",
+              "control": "CLIENT-BANNER",
+              "description": "Administrative access should display approved notices."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Enable the post-login banner with the approved wording, so an authenticated administrator is also given the acceptable-use notice."
+        },
+        {
+          "id": "FRR-POLICY-014",
+          "enabled": true,
+          "title": "Rulebase does not end with a logged deny-all rule",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The final rule of the rulebase is not an explicit deny-all rule with logging enabled, so traffic dropped by the implicit default action is not recorded.",
+          "impact": "Traffic dropped by the implicit default is discarded silently, so there is no record of what the firewall rejected, which is the baseline evidence for detecting scanning and misconfiguration.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-2",
+              "description": "Identify and log auditable events."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Add a final deny-all rule with logging enabled. The implicit default already drops the traffic, but it drops it silently, so the record of what was rejected is lost."
+        },
+        {
+          "id": "FRR-SCOPE-001",
+          "enabled": true,
+          "title": "Export contains no device-global settings",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The supplied file was exported from inside a single virtual context, so it contains no device-wide configuration block. Administrative timeout, password policy, banners, logging, NTP, AAA and high-availability settings cannot be assessed from this file and must not be assumed to be absent from the device. Obtain a global-scope export to complete the review.",
+          "impact": "Controls about the appliance itself cannot be assessed from this file. Their absence from this report reflects the export's scope, not the device's configuration, and must not be read as a pass or a fail.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.1",
+              "description": "Configuration standards must be verified against the actual device configuration."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Supply the device-global section of the configuration. Controls about the appliance itself \u2014 administration, logging, time, authentication \u2014 cannot be assessed from a virtual-context export alone.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-MGMT-006",
+          "enabled": true,
+          "title": "Administrative access reachable from an internet-facing zone: {zone}",
+          "severity": "high",
+          "ease": "trivial",
+          "fix": "quick",
+          "description": "An appliance administration service is reachable from a zone typed WAN. Vendor hardening guidance treats administrative access exposed to the internet as a primary risk, because it puts the management interface in front of untrusted traffic where credential attacks and unauthenticated vulnerabilities can reach it.",
+          "impact": "The device's administrative interface can be reached from the internet, where it is exposed to untargeted scanning and credential attacks continuously. Vendor guidance treats this as a configuration that should not exist.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.7",
+              "description": "Encrypt and restrict all non-console administrative access."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-17",
+              "description": "Control remote access to the system."
+            }
+          ],
+          "references": [
+            {
+              "title": "Hardening your Sophos Firewall",
+              "source": "Sophos documentation",
+              "url": "https://docs.sophos.com/nsg/sophos-firewall/20.0/Help/en-us/webhelp/onlinehelp/StartupHelp/SecurityBestPractices/SecurityHardening/index.html"
+            }
+          ],
+          "recommendation": "Remove administrative services from the internet-facing zone entirely. Administration should be reachable only from the management network, over VPN where remote access is required."
+        },
+        {
+          "id": "FRR-MGMT-007",
+          "enabled": true,
+          "title": "Administrative access reachable from an untrusted zone: {zone}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An appliance administration service is reachable from a zone that is not a trusted internal network, such as a DMZ, VPN or guest zone. Administrative access should be restricted to the management network so a host compromised in a segmented zone cannot reach the firewall's control plane.",
+          "impact": "A host compromised in this segment can reach the firewall's control plane directly, so a breach contained by design to a lower-trust zone can escalate to control of the device enforcing that containment.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.7",
+              "description": "Encrypt and restrict all non-console administrative access."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Hardening your Sophos Firewall",
+              "source": "Sophos documentation",
+              "url": "https://docs.sophos.com/nsg/sophos-firewall/20.0/Help/en-us/webhelp/onlinehelp/StartupHelp/SecurityBestPractices/SecurityHardening/index.html"
+            }
+          ],
+          "recommendation": "Restrict administrative access so it is not reachable from this zone. If access is genuinely required, terminate it on a jump host in the management segment."
+        },
+        {
+          "id": "FRR-ADMIN-004",
+          "enabled": true,
+          "title": "Administrative session logout is disabled",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The appliance is configured never to log out an idle administrator, so an unattended or hijacked management session stays usable indefinitely. This is a confirmed setting, not an unread value.",
+          "impact": "An idle administrative session stays authenticated until the device is restarted, so an unattended or hijacked session remains usable indefinitely.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.2.8",
+              "description": "Re-authenticate idle sessions after at most 15 minutes."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Sophos Firewall hardening best practices",
+              "source": "Sophos",
+              "url": "https://www.sophos.com/en-us/blog/sophos-firewall-hardening-best-practices"
+            }
+          ],
+          "recommendation": "Enable idle logout for administrative sessions. A session configured never to expire stays authenticated until the device is restarted."
+        },
+        {
+          "id": "FRR-L2-001",
+          "enabled": true,
+          "title": "Trunk port permits dynamic trunking negotiation: {interface}",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "A trunk port has not been set to 'switchport nonegotiate', so it still sends and accepts Dynamic Trunking Protocol frames. A device attached to that port can negotiate a trunk and reach every VLAN the port carries, which is the basis of a VLAN hopping attack. Trunk links should be configured statically with negotiation disabled.",
+          "impact": "A device attached to this port can negotiate a trunk and reach every VLAN the port carries, which defeats the VLAN separation for that attachment point.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco layer 2 security best practices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Set the port to a fixed mode and disable dynamic trunking negotiation. A negotiating port can be brought up as a trunk by an attached device and reach every VLAN it carries."
+        },
+        {
+          "id": "FRR-L2-002",
+          "enabled": true,
+          "title": "PortFast edge port is not protected by BPDU Guard: {interface}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "A port with PortFast enabled forwards immediately without listening for spanning-tree BPDUs. Cisco's guidance is that such a port must never receive a BPDU, and BPDU Guard enforces that by err-disabling the port if one arrives. Without it, a switch attached to an edge port can alter the spanning-tree topology. A global 'spanning-tree portfast bpduguard default' satisfies this control for every edge port.",
+          "impact": "A switch or bridge plugged into this port can take part in spanning tree and change the topology, redirecting traffic through equipment the design did not intend, or disrupting the segment.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Understand Spanning Tree PortFast and BPDU Guard",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Enable BPDU Guard on edge ports, or set it as the device-wide default for PortFast ports. An edge port that accepts BPDUs lets an attached switch influence the spanning tree."
+        },
+        {
+          "id": "FRR-L2-003",
+          "enabled": true,
+          "title": "Port security is not configured on any access port",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "None of the switch's layer-2 access ports restrict which MAC addresses may use them. Port security limits the addresses learned on a port and reacts when that limit is exceeded, which is the control that bounds MAC flooding and stops an unmanaged device being plugged into a live access port. This is reported once for the device rather than per port.",
+          "impact": "Any device plugged into an access port is learned and given network access, and the number of addresses on a port is unbounded, which is the condition MAC flooding relies on.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco layer 2 hardening guidance",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            }
+          ],
+          "recommendation": "Enable port security on access ports so the number of MAC addresses is bounded and an unexpected device is contained rather than learned."
+        },
+        {
+          "id": "FRR-L2-004",
+          "enabled": true,
+          "title": "Global BPDU filter cancels BPDU Guard on edge ports",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The device enables both 'spanning-tree portfast bpduguard default' and 'spanning-tree portfast bpdufilter default'. Cisco states that where BPDU filtering is enabled on an interface, BPDU Guard has no effect: the filter silently discards received BPDUs, so the guard never sees one and never err-disables the port. The configuration reads as protected while edge ports accept a rogue switch without reacting.",
+          "impact": "The configuration reads as protected while it is not: the filter discards the BPDUs the guard exists to act on, so edge ports accept a rogue switch without reacting.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Importance of BPDU Guard and BPDU Filter",
+              "source": "Cisco Community",
+              "url": "https://community.cisco.com/t5/networking-knowledge-base/importance-of-bpdu-guard-and-bpdu-filter/ta-p/3120465"
+            },
+            {
+              "title": "Understand Spanning Tree PortFast and BPDU Guard",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Remove the global BPDU filter. It suppresses BPDUs on the very ports BPDU Guard exists to protect, so the guard never fires and the protection is nominal."
+        },
+        {
+          "id": "FRR-OBJECT-001",
+          "enabled": true,
+          "title": "{count} address objects are referenced by nothing ({context})",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "The configuration defines address objects that no security policy, NAT rule or object group references. Unused objects are rulebase debt rather than an exposure on their own: they enlarge the definition set an assessor must read, they preserve names and addresses of hosts that may since have been decommissioned, and an operator reusing a stale name can attach a rule to an address that no longer means what the name says. Confirm each entry is genuinely obsolete before removing it, because an object can be referenced from a part of the configuration this export does not contain.",
+          "impact": "Unused definitions accumulate until nobody can tell which objects are live, and an operator reusing a stale name can attach a rule to an address that no longer means what the name says.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.7",
+              "description": "Review firewall and router configurations to confirm rulesets remain current and necessary."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Maintain secure configuration for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Remove the unused objects once you have confirmed nothing outside this export references them. Unused definitions accumulate until nobody can tell which objects are live."
+        },
+        {
+          "id": "FRR-OBJECT-002",
+          "enabled": true,
+          "title": "Rules reference {count} undefined address objects ({context})",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "A security policy names a source or destination that matches no address object, address group or literal address in this configuration. Either the configuration references an object that no longer exists, or the export does not contain the section that defines it. In both cases the effective scope of the affected rules cannot be determined from this file, so any assessment of what they permit is incomplete. Resolve the references before relying on the policy findings for those rules.",
+          "impact": "The rule references something this configuration does not define, so what it actually matches cannot be determined from the export, and it may match nothing or more than intended.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to that which is necessary, and verify the ruleset."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Define the missing objects or correct the references. A rule naming an undefined object has an effective scope nobody can read from the configuration.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-PARSE-001",
+          "enabled": true,
+          "title": "Part of the rulebase could not be read: {extracted} of {expected} rules",
+          "severity": "high",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The export contains more security policy entries than the parser assembled. Every rule that was not extracted is absent from every check in this review, so the absence of a finding about it means nothing. This is a coverage limitation of the tool against this configuration format, not a property of the device. Treat the policy results as partial and report the configuration format so the parser can be corrected before the review is relied upon.",
+          "impact": "Rules that were not extracted are absent from every check in this review. Their silence is not evidence, and no rulebase conclusion here can be treated as complete.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "The ruleset must be reviewed in full; a partial review does not satisfy the control."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Supply a complete export. Rules that were not parsed were not reviewed, so the absence of a finding on them means nothing.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-AUTH-003",
+          "enabled": true,
+          "title": "Local account can authenticate without a password: {user_name}",
+          "severity": "critical",
+          "ease": "trivial",
+          "fix": "quick",
+          "description": "The export defines this account and shows no credential for it: no password, no SSH key, no bound certificate, and no delegation to a directory service. Anyone who can reach a management service can log in as this account with the name alone.",
+          "impact": "The account can be used without presenting any credential, so anyone able to reach an administrative service can log in as it.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.1",
+              "description": "All access must be authenticated with at least one authentication factor."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Manage authenticators for accounts."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ],
+          "recommendation": "Set a password on the account or remove it. An account that authenticates without one is a direct administrative entry point requiring no credential at all."
+        },
+        {
+          "id": "FRR-AUTH-004",
+          "enabled": true,
+          "title": "No password expiry warning configured",
+          "severity": "info",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "Administrator passwords expire on this device, but the export does not state how many days of warning an administrator is given first. Without a warning period a password expires during a session and can leave an operator locked out of the appliance during an incident. The setting is not confirmed either way from the configuration and needs checking on the device.",
+          "impact": "A password expires mid-session with no warning, which can lock an operator out of the appliance at the moment they need it, typically during an incident.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Manage authenticators, including change and refresh notification."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ],
+          "recommendation": "Configure the password expiry warning period so administrators are prompted before the credential lapses, rather than discovering it at the point of a lockout.",
+          "assessment": "manual_validation"
+        },
+        {
+          "id": "FRR-ROUTE-003",
+          "enabled": true,
+          "title": "OSPF runs without a link-state database limit",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "OSPF is configured but no maximum is placed on the link-state database. The device will accept as many LSAs as its neighbours send, so a misconfigured or hostile peer can exhaust its memory and take the routing process down.",
+          "impact": "A misconfigured or hostile neighbour can flood link-state advertisements until the device exhausts memory, taking the routing process \u2014 and the traffic depending on it \u2014 down.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Protect against resource exhaustion denial of service."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Set a link-state database limit on OSPF. Without one a malformed or hostile neighbour can exhaust memory by flooding LSAs."
+        },
+        {
+          "id": "FRR-POLICY-015",
+          "enabled": true,
+          "title": "Allow rule permits any IP protocol: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "The service on this allow rule is not restricted to a transport protocol, so it permits GRE, ESP, and every other IP protocol alongside TCP and UDP. A rule written to open a TCP service should not also carry tunnelled traffic.",
+          "impact": "The rule carries GRE, ESP and every other IP protocol alongside the TCP or UDP application it was written for, so tunnelled traffic can cross the boundary inside a rule intended for one service.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Set the service to the transport and ports required. An IP-layer service carries GRE, ESP and every other protocol alongside the TCP application the rule was written for."
+        },
+        {
+          "id": "FRR-POLICY-016",
+          "enabled": true,
+          "title": "Allow rule permits any source to any destination: {policy_name}",
+          "severity": "high",
+          "ease": "trivial",
+          "fix": "planned",
+          "description": "Both the source and the destination of this allow rule are unrestricted, so the only limit on the traffic it passes is its service. Every host the device can reach may talk to every other one on that service.",
+          "impact": "Every host the device can reach is reachable from every host the rule's source covers, limited only by the service. This is the broadest access a rule can grant short of permitting all traffic.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Deny traffic by default and allow by exception."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Restrict at least one address dimension. A rule limited only by service is not a segmentation control, however specific that service is."
+        },
+        {
+          "id": "FRR-POLICY-017",
+          "enabled": true,
+          "title": "Allow rule permits a whole subnet as source: {policy_name}",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "The source of this allow rule is a network block larger than a single /24, so it grants access to every host in that range rather than to named systems. The rule is not any-source, which is reported separately, but it is broader than the hosts that need the access.",
+          "impact": "Access is granted to every host in the block, including systems added to that range later that nobody assessed against this rule.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Narrow the source to the hosts that need the access, or split the rule per segment so each entry states its own intent."
+        },
+        {
+          "id": "FRR-POLICY-018",
+          "enabled": true,
+          "title": "Allow rule permits a whole subnet as destination: {policy_name}",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "The destination of this allow rule is a network block larger than a single /24, so it exposes every host in that range rather than named systems. The rule is not any-destination, which is reported separately, but it is broader than the systems that need to be reachable.",
+          "impact": "Every host in the destination block is exposed to the rule's sources, including systems added to that range later that nobody assessed against this rule.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Name the destination hosts, or split the rule per destination segment. The rule currently exposes every host in the block, not the systems it was written for."
+        },
+        {
+          "id": "FRR-L2-005",
+          "enabled": true,
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "title": "BPDU Guard is not enabled anywhere on the switch",
+          "description": "Neither a device-wide BPDU Guard default nor any individual interface enables the guard. Without it, a switch or a host running a bridge that is plugged into an edge port can inject BPDUs, take part in spanning tree and become root bridge, redirecting traffic through equipment the network owner does not control. Enable 'spanning-tree portfast bpduguard default' on IOS or 'spanning-tree port type edge bpduguard default' on NX-OS, and confirm edge ports are typed as edge.",
+          "impact": "A switch or a host running a bridge that is plugged into any edge port can take part in spanning tree and move the topology, with no control anywhere on the device to stop it.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco layer 2 security best practices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Enable BPDU Guard, ideally as the device-wide default for edge ports. No port on this switch is currently protected against an attached device injecting BPDUs."
+        },
+        {
+          "id": "FRR-L2-006",
+          "enabled": true,
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "title": "Root guard is not enabled on any switch port",
+          "description": "No interface configures 'spanning-tree guard root'. Root guard keeps a downstream device from claiming the root bridge role by sending a superior BPDU, which would move the spanning-tree topology and pull traffic towards attacker-controlled equipment. Apply root guard to ports facing access-layer switches and any port where a superior BPDU should never arrive.",
+          "impact": "A downstream device can claim the root bridge role with a superior BPDU and pull traffic towards attacker-controlled equipment, where it can be observed or disrupted.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco layer 2 security best practices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Enable root guard on the ports facing equipment that must not become root bridge. Partial deployment is a design decision, but no deployment at all leaves the topology open to being re-elected."
+        },
+        {
+          "id": "FRR-L2-007",
+          "enabled": true,
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "title": "Loop guard is not enabled",
+          "description": "'spanning-tree loopguard default' is not configured. When a blocking port stops receiving BPDUs because of a unidirectional link failure, spanning tree ages the information out and moves the port to forwarding, opening a loop that can saturate the segment. Loop guard holds the port in an inconsistent state instead.",
+          "impact": "A unidirectional link failure can silently turn a blocking port into a forwarding one, opening a loop that saturates the segment and takes it out of service.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco layer 2 security best practices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Enable loop guard so a unidirectional link failure does not silently turn a blocking port into a forwarding one."
+        },
+        {
+          "id": "FRR-AUTH-005",
+          "enabled": true,
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "title": "Weak password hashing algorithm in use ({count} accounts)",
+          "description": "One or more local accounts store their secret with an algorithm that does not resist offline recovery. Cisco type 7 is reversible obfuscation with publicly documented arithmetic, not encryption. Type 5 is unsalted MD5 and falls quickly to a wordlist on commodity hardware. Anyone who obtains the configuration - from a backup, a TFTP server or a support bundle - obtains the passwords. Re-create the accounts with type 8 (PBKDF2) or type 9 (scrypt).",
+          "impact": "The stored secret can be recovered offline by anyone who obtains the configuration, so a copy of a backup or a configuration file yields working administrative credentials.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.2",
+              "description": "Render all authentication factors unreadable during transmission and storage."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5(1)",
+              "description": "Authenticator management: cryptographically protected passwords."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "5.2",
+              "description": "Use unique passwords."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco IOS password types",
+              "source": "Cisco",
+              "url": "https://sec.cloudapps.cisco.com/security/center/resources/password_encryption_facts.html"
+            }
+          ],
+          "recommendation": "Re-hash the listed accounts using the platform's strongest available algorithm. Type 5 and type 7 storage are recoverable from the configuration file itself."
+        },
+        {
+          "id": "FRR-AUTH-006",
+          "enabled": true,
+          "severity": "low",
+          "ease": "easy",
+          "fix": "planned",
+          "title": "Administrative account uses a predictable name",
+          "description": "A local administrative account is named with a word an attacker tries first - admin, administrator, root, cisco or operator. A guessing attempt then needs only the password, and the account name gives no warning in logs that a specific account is being targeted. Rename privileged accounts to per-person identifiers, which also makes the audit trail attributable.",
+          "impact": "A guessing attack needs only the password, and the shared account name gives no indication in the logs of which individual used it, so administrative actions cannot be attributed to a person.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.2.1",
+              "description": "Assign a unique ID to each person with access."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-2",
+              "description": "Identification and authentication of organizational users."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ],
+          "recommendation": "Rename the account to something that does not appear in credential-stuffing lists, or disable it in favour of centrally authenticated administrators."
+        },
+        {
+          "id": "FRR-ADMIN-005",
+          "enabled": true,
+          "severity": "high",
+          "ease": "moderate",
+          "fix": "quick",
+          "title": "No idle timeout on administrative line: {line}",
+          "description": "An administrative line configures no 'exec-timeout', or sets it to zero, so a session left open stays authenticated until the device restarts. An unattended console or a forgotten SSH window becomes a privileged foothold that needs no credential at all. This is most often missed on 'line console' while 'line vty' carries a timeout, which leaves the physically reachable path as the unprotected one. Set a timeout of ten minutes or less on every line.",
+          "impact": "A session on this line stays authenticated until the device restarts, so an unattended terminal remains a usable, fully privileged foothold.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.6.1",
+              "description": "Manage the use of accounts and sessions."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-11",
+              "description": "Device lock."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.3",
+              "description": "Configure automatic session locking."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Set an explicit idle timeout on the line. A device-wide timeout does not cover a line that sets its own, and the console is the path most often missed."
+        },
+        {
+          "id": "FRR-INTF-003",
+          "enabled": true,
+          "severity": "info",
+          "ease": "easy",
+          "fix": "quick",
+          "title": "Unused network interfaces ({count} interfaces)",
+          "description": "Interfaces exist with no configuration and no shutdown. On a switch such a port stays administratively up in the default VLAN, so anyone with physical access to the patch panel reaches that VLAN without passing a filtering rule. Shut down ports that are not in use, or place them in an unrouted quarantine VLAN.",
+          "impact": "On a switch such a port stays administratively up in the default VLAN, so anyone with physical access to the socket gains network access without any configuration change.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco layer 2 security best practices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/lan-switching/spanning-tree-protocol/10586-65.html"
+            }
+          ],
+          "recommendation": "Confirm whether the ports are in service. Shut down the ones that are not, so an unconfigured port cannot be brought into a VLAN by patching alone."
+        },
+        {
+          "id": "FRR-NTP-002",
+          "enabled": true,
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "title": "Time sources are not authenticated",
+          "description": "One or more NTP servers are configured without an authentication key, so the device accepts time from any host that can answer as that address. Correct time underpins certificate validity windows, log correlation across devices and key lifetimes; an attacker who moves the clock can make an expired certificate look valid or scatter the timeline an investigation depends on. Where the device already enables NTP authentication and defines a trusted key, the fix is to add 'key N' to each server statement.",
+          "impact": "An attacker who can answer as the time source can move the device's clock, which makes an expired certificate appear valid and scatters the timeline an investigation depends on.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "10.6.1",
+              "description": "Use time-synchronisation technology to synchronise clocks."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-8",
+              "description": "Time stamps."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "8.4",
+              "description": "Standardise time synchronisation."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 5905, Network Time Protocol Version 4",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc5905"
+            }
+          ],
+          "recommendation": "Authenticate the time sources so the device cannot be moved onto an attacker's clock, which would undermine every timestamp used in an investigation."
+        },
+        {
+          "id": "FRR-SNMP-002",
+          "enabled": true,
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "title": "SNMPv3 target does not require privacy",
+          "description": "An SNMPv3 trap or inform target negotiates at the auth or noauth security level rather than priv. At auth the message is authenticated but sent in clear text; at noauth it is neither. Anyone on the path to the management station reads the notification contents - interface names, addresses, and the fact and timing of the event - and at noauth can forge notifications. Configure v3 targets at the priv level with AES.",
+          "impact": "The message is authenticated but its contents cross the network in clear text, so the device and configuration detail it carries can be read by anyone observing the traffic.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.7",
+              "description": "Encrypt all non-console administrative access."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-8",
+              "description": "Transmission confidentiality and integrity."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.6",
+              "description": "Securely manage enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 3414, User-based Security Model for SNMPv3",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc3414"
+            }
+          ],
+          "recommendation": "Set the SNMPv3 user to auth-priv. Authentication without privacy still sends the polled data in clear, including interface and topology detail."
+        },
+        {
+          "id": "FRR-LOG-003",
+          "enabled": true,
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "title": "Syslog severity level discards security events",
+          "description": "A logging destination is set below severity 5. Cisco severities run from 0 (emergency) to 7 (debug) and a destination keeps only messages at or below its configured number. Authentication failures, configuration changes and link state are recorded at severity 5 and 6, so a destination set lower silently drops exactly the records an investigation needs, while appearing to be configured for logging.",
+          "impact": "Messages above the configured severity are discarded at source, so security-relevant events never reach the collector and cannot be alerted on or investigated.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "10.2.1",
+              "description": "Implement audit logs for all system components."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-2",
+              "description": "Event logging."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "8.2",
+              "description": "Collect audit logs."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-92, Guide to Computer Security Log Management",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/92/final"
+            }
+          ],
+          "recommendation": "Lower the configured severity so security-relevant events are forwarded. A destination that only accepts the highest severities discards the record most investigations start from."
+        },
+        {
+          "id": "FRR-MGMT-008",
+          "enabled": true,
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "planned",
+          "title": "Administrative access permitted from a whole address range",
+          "description": "The list restricting administrative access names individual hosts alongside one or more address ranges. Every address in those ranges may attempt to authenticate to the device, which is a materially larger set than the per-host entries beside it suggest was intended. Replace the range with the specific management hosts, or move it to a jump host that is itself restricted.",
+          "impact": "Every address in the permitted range may attempt administrative login, so the restriction admits hosts that were never individually approved for management access.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Restrict inbound traffic to only what is necessary."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-17",
+              "description": "Remote access."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Narrow administrative access to specific hosts rather than a range. A range grants management reachability to every address in it, including ones not yet allocated."
+        },
+        {
+          "id": "FRR-SERVICE-002",
+          "enabled": true,
+          "severity": "info",
+          "ease": "difficult",
+          "fix": "quick",
+          "title": "Name resolution is enabled on the device",
+          "description": "'ip domain-lookup' is enabled. A mistyped command is then treated as a hostname and the device blocks on a DNS query before returning the prompt, and the resolver's answer determines where management traffic the device originates is sent. On infrastructure configured by address neither behaviour is wanted; 'no ip domain-lookup' disables it.",
+          "impact": "A mistyped command is treated as a hostname, so the device blocks on a DNS query before returning the prompt, and the mistyped text is sent to the name server.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "recommendation": "Disable name resolution on the device unless a feature requires it. It causes the CLI to hang on mistyped commands and adds a dependency on DNS during an incident."
+        },
+        {
+          "id": "FRR-SNMP-003",
+          "enabled": true,
+          "severity": "info",
+          "ease": "moderate",
+          "fix": "quick",
+          "title": "SNMP file transfer is not restricted to named servers",
+          "description": "SNMP is enabled and no 'snmp-server tftp-server-list' limits which servers the device will copy its configuration to or from over SNMP. A manager able to write SNMP objects can trigger a transfer to a server of its choosing, which exports the running configuration - including credentials - or replaces it.",
+          "impact": "A manager able to write SNMP objects can trigger a configuration transfer to a server of its choosing, which exports the running configuration including credentials, or replaces it.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.7",
+              "description": "Encrypt all non-console administrative access."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.6",
+              "description": "Securely manage enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 3414, User-based Security Model for SNMPv3",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc3414"
+            }
+          ],
+          "recommendation": "Restrict SNMP-initiated file transfer to named servers. Left open, it is a supported path for reading the configuration off the device."
+        },
+        {
+          "id": "FRR-POLICY-019",
+          "enabled": true,
+          "title": "Disabled rule would be a misconfiguration if re-enabled: {policy_name}",
+          "severity": "info",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "This rule is disabled, so it currently permits no traffic and is not an active exposure. It is recorded because the conditions listed in the evidence become live the moment the rule is re-enabled \u2014 which commonly happens during an incident, out of change control. Either remove the rule, or correct the listed conditions before it is put back into service.",
+          "impact": "The listed conditions are not live today, but they become live the moment the rule is re-enabled, which commonly happens during an incident and outside change control.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Remove the rule, or correct the listed conditions now, while it is disabled. Fixing it later depends on somebody re-reviewing it at the moment they re-enable it, which is usually during an incident."
+        },
+        {
+          "id": "FRR-VPN-003",
+          "enabled": true,
+          "title": "Weak VPN algorithm cannot be scoped to an enabled tunnel",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "A cryptographic weakness was found in the VPN configuration while every extracted tunnel is disabled. Disabling a tunnel does not withdraw the proposal set: IKE proposals are offered by the responder to any peer that negotiates, and SSL-VPN settings apply the moment the service is switched on. The configuration file cannot show whether the IKE or SSL-VPN listener is running, so this is routed to manual validation rather than reported as an active weakness or dismissed.",
+          "impact": "The proposal set is device-wide, so the weakness applies to any tunnel brought into service against it. Disabling the tunnels does not withdraw the proposal, and the export cannot show whether the listener is up.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-77 Rev. 1, Guide to IPsec VPNs",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/77/r1/final"
+            }
+          ],
+          "recommendation": "Confirm whether the IKE or SSL-VPN listener is running before treating this as dormant, and check whether the proposal set is referenced by any other tunnel or template. Disabling a tunnel does not withdraw its proposals."
+        },
+        {
+          "id": "FRR-POLICY-020",
+          "enabled": true,
+          "title": "File transfer permitted with no malware inspection ({count} rules)",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "This rule permits a file-transfer or file-sharing protocol and no antivirus profile is applied to it. Content crosses the boundary unscanned, so the rule carries whatever the source sends. The rule may be correctly scoped and still be the path malware takes.",
+          "impact": "Content crosses the boundary unscanned, so the rule carries whatever the source sends, including malware. The rule may be correctly scoped and still be the path an infection takes.",
+          "recommendation": "Apply the approved antivirus profile to this rule. Where the platform can only scan in proxy inspection mode, confirm the rule's mode supports it. If scanning is deliberately handled elsewhere \u2014 an endpoint agent or an upstream gateway \u2014 record that as the compensating control.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "10.1",
+              "description": "Deploy and maintain anti-malware software."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ]
+        },
+        {
+          "id": "FRR-POLICY-021",
+          "enabled": true,
+          "title": "Encrypted traffic is inspected by certificate only ({count} rules)",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "involved",
+          "description": "This rule permits an encrypted protocol and applies a security profile to it, but TLS is inspected at certificate level only. The profile can read the certificate and server name and nothing inside the session, so an intrusion or antivirus profile attached to this rule is doing far less than its presence suggests.",
+          "impact": "The attached profiles read the certificate and server name and nothing inside the session, so the intrusion and antivirus protection this rule appears to have is doing far less than its presence suggests.",
+          "recommendation": "Decide deliberately: either move this rule to deep inspection so the attached profiles can see the payload, or record that the profiles are advisory here and rely on controls at the endpoint. Deep inspection needs the CA certificate distributed to clients and is not appropriate for every flow, so this is a decision rather than a defect.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "13.10",
+              "description": "Perform application layer filtering."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ]
+        },
+        {
+          "id": "FRR-POLICY-022",
+          "enabled": true,
+          "title": "Allow rule permits administrative access to the firewall: {policy_name}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An enabled allow rule permits an administrative service to the firewall's own management address. The device's control plane is reachable from wherever that rule's source sits.",
+          "impact": "A rule that carries SSH, telnet, HTTP, HTTPS or SNMP to the appliance itself puts the control plane inside the data path. Anyone who can reach that source can attempt to authenticate to the firewall, and a single credential there is total control of the rulebase, the logs and every flow the device carries.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.7",
+              "description": "Encrypt and restrict all non-console administrative access."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Restrict administrative access to a dedicated management network reached out of band, and remove rules that carry management protocols to the appliance from a user or untrusted segment. Where in-band management is unavoidable, name the specific administrator hosts as the source rather than a subnet."
+        },
+        {
+          "id": "FRR-POLICY-023",
+          "enabled": true,
+          "title": "Allow rule opens a wide port range: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow policy opens a port range wider than 100 ports, so it permits every service in that range rather than the ones the application uses.",
+          "impact": "Every service listening inside the range is reachable between the rule's source and destination, including database, remote-desktop and clear-text services nobody asked for, and services added later that were never reviewed against this rule.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Restrict inbound and outbound traffic to what is necessary."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Replace the range with the specific ports the application uses. Where a range is genuinely required, such as Windows RPC dynamic ports or FTP passive data, restrict the source and destination to the hosts that need it, or use an application-aware service that opens the dynamic ports only for its own sessions."
+        },
+        {
+          "id": "FRR-POLICY-024",
+          "enabled": true,
+          "title": "Rule's schedule has ended: {policy_name}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "An enabled rule is limited to a one-time schedule that has already ended, or to a schedule that is never active, so it matches no traffic. It still reads as live access to anyone reviewing the rulebase.",
+          "impact": "The rulebase overstates what is allowed and grows with dead entries. If the schedule is later extended or edited, access that was meant to be over comes back without a new approval.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ],
+          "recommendation": "Delete the rule once its owner confirms the time-limited access is over. If the access is still needed, raise a new request and set a new end date rather than editing the old schedule. Check first that no earlier always-on rule still gives the same access."
+        },
+        {
+          "id": "FRR-AUTH-007",
+          "enabled": true,
+          "title": "Minimum password length is too short",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The administrator password policy accepts passwords shorter than the eight-character baseline every standard in the knowledge base shares. Short passwords fall to offline cracking and to online guessing far faster than long ones, and the shorter the minimum the larger the share of accounts that sit at it.",
+          "impact": "An administrator password can be guessed or cracked in materially less time, giving an attacker the device's control plane.",
+          "recommendation": "Raise the minimum password length to at least 8 characters, and to 12 where PCI DSS 4.0 applies.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Manage authenticators, including password composition and reuse."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.6",
+              "description": "Minimum password length and complexity for user access."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ]
+        },
+        {
+          "id": "FRR-AUTH-008",
+          "enabled": true,
+          "title": "Password complexity does not require all character types",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The administrator password policy does not require every character class, so a password of one class only is accepted. Requiring upper case, lower case, numbers and special characters widens the search an attacker has to make for every password on the device.",
+          "impact": "Administrator passwords can be formed from a single character class, which shrinks the keyspace an attacker must search.",
+          "recommendation": "Require at least one character from each of upper case, lower case, numeric and special classes in the password policy.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Manage authenticators, including password composition and reuse."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.6",
+              "description": "Minimum password length and complexity for user access."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ]
+        },
+        {
+          "id": "FRR-AUTH-009",
+          "enabled": true,
+          "title": "Password reuse is not prevented",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The administrator password policy does not remember enough previous passwords to stop one being set again. Where reuse is unrestricted a password rotation returns to a password that may already be known or already exposed, so the rotation achieves nothing.",
+          "impact": "A password change can return to a previously used, possibly already compromised, password, so rotation gives no benefit.",
+          "recommendation": "Configure the policy to remember at least four previous passwords and refuse their reuse.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Manage authenticators, including password composition and reuse."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ]
+        },
+        {
+          "id": "FRR-AUTH-010",
+          "enabled": true,
+          "title": "No account lockout after failed logins",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The export does not show a threshold that locks an administrative account after repeated failed logins. Without one, an attacker can try passwords against the management interface continuously and the device will keep answering.",
+          "impact": "Passwords can be guessed against the management interface indefinitely, with no lockout to slow the attempt down.",
+          "recommendation": "Configure a failed-login threshold that locks the account, and a lockout duration, on the administrative interface.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Manage authenticators, including password composition and reuse."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-63B, Digital Identity Guidelines: Authentication",
+              "source": "NIST",
+              "url": "https://pages.nist.gov/800-63-3/sp800-63b.html"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SPOOF-001",
+          "title": "Internet-facing interface does not verify source addresses: {subject}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "Reverse-path (anti-spoofing) verification is not enabled on an interface that faces the internet.",
+          "impact": "Packets carrying forged source addresses \u2014 including the firewall's own internal ranges \u2014 are accepted on the internet side and matched against rules written for trusted hosts, so a spoofed packet can reach services that only internal addresses were meant to use, and floods can be sent under someone else's address.",
+          "recommendation": "Enable reverse-path verification on every internet-facing interface: ASA 'ip verify reverse-path interface <nameif>'; FortiGate 'set src-check enable' on the interface. Confirm asymmetric routing first \u2014 strict uRPF drops legitimate traffic that returns over a different link.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.4.3",
+              "description": "Anti-spoofing measures are implemented to detect and block forged source IP addresses from entering the trusted network."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 3704 / BCP 84, Ingress Filtering for Multihomed Networks",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc3704"
+            },
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SPOOF-002",
+          "title": "Allow rule accepts private source addresses from the internet: {policy_name}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "An allow rule from an internet-facing interface names private or reserved source addresses, which cannot arrive from the internet unforged.",
+          "impact": "Traffic claiming to come from a private or reserved address on the internet side is spoofed or misrouted. A rule that trusts it grants that access to anyone who forges the address, and it usually means the rule was written for another interface.",
+          "recommendation": "Remove the private and reserved ranges from rules on internet-facing interfaces, or move the rule to the interface the traffic really arrives on (a VPN tunnel, an MPLS link). Add an explicit deny for RFC 1918 and bogon sources on the internet interface.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.4.3",
+              "description": "Anti-spoofing measures are implemented to detect and block forged source IP addresses from entering the trusted network."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 2827 / BCP 38, Network Ingress Filtering",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc2827"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-POLICY-025",
+          "title": "Internet traffic passes without intrusion prevention ({count} rules)",
+          "severity": "high",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "Allow rules that carry traffic to or from an internet-facing interface have no intrusion prevention profile attached.",
+          "impact": "Exploits for known vulnerabilities in the servers and clients behind these rules are passed through unchanged. The firewall enforces who may talk to whom but not what they send, so an exposed service is protected only by its own patch level.",
+          "recommendation": "Attach an intrusion prevention profile (FortiGate IPS sensor; PAN-OS vulnerability protection profile, ideally through a security profile group) to every rule that carries internet traffic, in blocking mode for critical and high signatures. Start with inbound rules to published services.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "11.5.1",
+              "description": "Intrusion-detection and/or intrusion-prevention techniques are used to detect and/or prevent intrusions into the network."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SI-4",
+              "description": "System monitoring."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "13.8",
+              "description": "Deploy a network intrusion prevention solution."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SNMP-004",
+          "title": "Default SNMP community string in use: {community}",
+          "severity": "high",
+          "ease": "trivial",
+          "fix": "quick",
+          "description": "An SNMP community is set to a well-known default value.",
+          "impact": "Default community strings are the first values every scanner tries. Anyone who can reach the SNMP service can read the device's configuration details, interface and routing tables, and with a read-write community change them.",
+          "recommendation": "Remove the default community. Move monitoring to SNMPv3 with authentication and privacy; if v2c must remain, use a long random community restricted to the monitoring hosts.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.2",
+              "description": "Vendor default accounts are managed: default passwords are changed or the account is disabled."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.7",
+              "description": "Manage default accounts on enterprise assets and software."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Authenticator management."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-MGMT-009",
+          "title": "Management access accepts weak cryptography: {subject}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The management plane allows SSH version 1, TLS below 1.2, or weak ciphers.",
+          "impact": "SSH version 1 and TLS 1.0/1.1 have practical attacks against them, and weak ciphers can be forced by a man in the middle. Administrator credentials and configuration changes sent over them can be recovered or altered.",
+          "recommendation": "Allow only SSH version 2 and TLS 1.2 or later for administration: ASA 'ssh version 2' and 'ssl server-version tlsv1.2'; FortiGate 'set admin-https-ssl-versions tlsv1-2 tlsv1-3' and 'set strong-crypto enable'. Check that management tools still connect before applying.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.7",
+              "description": "All non-console administrative access is encrypted using strong cryptography."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-8",
+              "description": "Transmission confidentiality and integrity."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "3.10",
+              "description": "Encrypt sensitive data in transit."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 8996, Deprecating TLS 1.0 and TLS 1.1",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc8996"
+            },
+            {
+              "title": "NIST SP 800-52 Rev. 2, Guidelines for TLS Implementations",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/52/r2/final"
+            },
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-DOS-001",
+          "title": "No DoS protection on internet-facing {subject}",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "An internet-facing interface or zone has no flood, scan or DoS protection configured on the firewall.",
+          "impact": "SYN, UDP and ICMP floods and reconnaissance scans reach the firewall's session table and the services behind it without a rate limit. A modest flood can exhaust sessions and take down every service on the device, not only the one attacked.",
+          "recommendation": "Apply DoS protection to each internet-facing interface or zone: FortiGate DoS policy with SYN/UDP/ICMP flood and scan thresholds; PAN-OS zone protection profile (flood, reconnaissance and packet-based protection); ASA threat detection with TCP intercept. If an upstream DDoS service protects this link, record it as the compensating control.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            },
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-ROUTE-004",
+          "title": "Routing protocol runs without authentication: {subject}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "A dynamic routing adjacency (OSPF area or interface, BGP neighbor) is configured with no authentication.",
+          "impact": "A host on the routing segment, or anyone able to spoof the peer's address, can form an adjacency or inject a session and advertise routes \u2014 redirecting traffic through a system they control or black-holing it.",
+          "recommendation": "Enable authentication on every adjacency: OSPF message-digest (or SHA) authentication per area or interface; a TCP MD5 password (or TCP-AO) per BGP neighbor. Change it on both peers in the same maintenance window.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-3",
+              "description": "Device identification and authentication."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.3",
+              "description": "Securely manage network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 7454 / BCP 194, BGP Operations and Security",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc7454"
+            },
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-POLICY-026",
+          "title": "Allow rules have no description ({count} rules)",
+          "severity": "low",
+          "ease": "trivial",
+          "fix": "planned",
+          "description": "Allow rules carry no description or remark recording why the access exists.",
+          "impact": "Without a recorded business reason a rule cannot be reviewed: nobody can tell whether it is still needed, so it is kept indefinitely and the rulebase only grows. PCI DSS requires every allowed service to have a documented business need.",
+          "recommendation": "Record the business owner, purpose and change reference in each rule's description (FortiGate comments, PAN-OS description, ASA remark above the entries), and require it in the change process.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.5",
+              "description": "All services, protocols, and ports allowed are identified, approved, and have a defined business need."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-3",
+              "description": "Configuration change control."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            },
+            {
+              "title": "PCI DSS v4.0.1",
+              "source": "PCI SSC",
+              "url": "https://www.pcisecuritystandards.org/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-POLICY-027",
+          "title": "Allow rule trusts a source port: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "An allow rule matches on the source port and leaves the destination port open.",
+          "impact": "The source port is chosen by the sender. Anything sent from that port reaches every destination port the rule's addresses allow \u2014 the classic firewall bypass. It is usually a destination port entered in the source-port field.",
+          "recommendation": "Move the port to the destination (service) field, or remove the source-port match and name the destination service explicitly.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the CDE is restricted to only that which is necessary."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-ZONE-001",
+          "title": "Zone passes traffic between its members without a policy: {subject}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "A zone is set to allow intra-zone traffic, so traffic between its member interfaces is not filtered.",
+          "impact": "Every host on one member interface can reach every host on the others on any port, with no rule, no inspection and no log. Segments grouped into one zone for convenience lose the separation between them.",
+          "recommendation": "Set the zone to deny intra-zone traffic (FortiGate 'set intrazone deny') and add explicit rules for the flows that are needed between its members.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-AAA-002",
+          "title": "Administrator commands are not recorded or authorized: {subject}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "TACACS+ is configured but command accounting or command authorization is not.",
+          "impact": "Without command accounting the AAA server has no record of what administrators changed, so an investigation cannot reconstruct a change. Without command authorization every administrator can run every command their privilege allows.",
+          "recommendation": "Enable 'aaa accounting command <tacacs-group>' and 'aaa authorization command <tacacs-group> LOCAL' so every command is recorded on, and approved by, the TACACS+ server.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "10.2.1.2",
+              "description": "All actions taken by any individual with administrative access are logged."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-12",
+              "description": "Audit record generation."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "8.2",
+              "description": "Collect audit logs."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pci-dss-network-security",
+      "name": "PCI DSS 4.x Network Security Controls",
+      "version": "4.0.1",
+      "status": "active",
+      "category": "standard",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Cardholder-data network security control mapping.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-023",
+        "FRR-POLICY-009",
+        "FRR-POLICY-011",
+        "FRR-NAT-001",
+        "FRR-AUTH-001",
+        "FRR-AAA-001"
+      ]
+    },
+    {
+      "id": "nist-800-53-boundary-audit",
+      "name": "NIST SP 800-53 Rev. 5 Boundary Protection and Audit Controls",
+      "version": "rev5-2026.07",
+      "status": "active",
+      "category": "standard",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Boundary protection, audit event, logging, and access-control mapping.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-LOG-001",
+        "FRR-LOG-002",
+        "FRR-LOG-004",
+        "FRR-POLICY-005",
+        "FRR-ROUTE-001",
+        "FRR-VPN-001",
+        "FRR-NTP-001"
+      ]
+    },
+    {
+      "id": "cis-controls-v8-network",
+      "name": "CIS Controls v8 Network Infrastructure Controls",
+      "version": "v8-2026.07",
+      "status": "active",
+      "category": "standard",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Secure network infrastructure, access control, and logging baseline.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-MGMT-001",
+        "FRR-MGMT-002",
+        "FRR-MGMT-003",
+        "FRR-MGMT-004",
+        "FRR-MGMT-005",
+        "FRR-POLICY-002",
+        "FRR-POLICY-003",
+        "FRR-POLICY-010",
+        "FRR-SNMP-001",
+        "FRR-VPN-002"
+      ]
+    },
+    {
+      "id": "nvd-vulnerability-audit",
+      "name": "NIST NVD Software Vulnerability Audit",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vulnerability",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Software-version vulnerability matching where product and version are extracted.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-VULN-001"
+      ]
+    },
+    {
+      "id": "cisco-psirt-audit",
+      "name": "Cisco PSIRT Advisory Audit",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor-vulnerability",
+      "applies_to": [
+        "cisco_asa",
+        "cisco_firepower"
+      ],
+      "description": "Cisco advisory matching for supported Cisco firewall/router platforms.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-VULN-001"
+      ]
+    },
+    {
+      "id": "fortinet-fortios-baseline",
+      "name": "Fortinet FortiOS Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "fortinet_fortigate"
+      ],
+      "description": "FortiOS hardening checks including VDOM-aware policy and administration review.",
+      "virtual_constructs": [
+        "VDOM",
+        "global"
+      ],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-001",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-SNMP-001",
+        "FRR-NTP-001",
+        "FRR-AAA-001",
+        "FRR-VPN-002"
+      ]
+    },
+    {
+      "id": "paloalto-panos-baseline",
+      "name": "Palo Alto PAN-OS Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "palo_alto_networks"
+      ],
+      "description": "PAN-OS hardening checks for security policy, management plane, VSYS, and virtual routers.",
+      "virtual_constructs": [
+        "VSYS",
+        "virtual-router",
+        "device-group"
+      ],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-002",
+        "FRR-POLICY-003",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-ROUTE-001",
+        "FRR-VPN-002"
+      ]
+    },
+    {
+      "id": "cisco-firewall-baseline",
+      "name": "Cisco ASA / Secure Firewall Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "cisco_asa",
+        "cisco_firepower"
+      ],
+      "description": "Cisco firewall hardening checks including context-aware ASA deployments.",
+      "virtual_constructs": [
+        "security-context",
+        "system-context"
+      ],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-002",
+        "FRR-POLICY-003",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-001",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-SNMP-001",
+        "FRR-NTP-001",
+        "FRR-AAA-001",
+        "FRR-VPN-002"
+      ]
+    },
+    {
+      "id": "checkpoint-baseline",
+      "name": "Check Point Gaia / Security Management Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "check_point"
+      ],
+      "description": "Check Point gateway, policy package, domain, and management-plane review baseline.",
+      "virtual_constructs": [
+        "policy-package",
+        "domain",
+        "gateway"
+      ],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-002",
+        "FRR-POLICY-003",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-LOG-002",
+        "FRR-LOG-004"
+      ]
+    },
+    {
+      "id": "juniper-srx-baseline",
+      "name": "Juniper SRX Junos Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "juniper_srx"
+      ],
+      "description": "Junos security policy, logical system, routing instance, and management review baseline.",
+      "virtual_constructs": [
+        "logical-system",
+        "routing-instance"
+      ],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-002",
+        "FRR-POLICY-003",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-ROUTE-001",
+        "FRR-NTP-001"
+      ]
+    },
+    {
+      "id": "sophos-firewall-baseline",
+      "name": "Sophos Firewall Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "sophos_firewall"
+      ],
+      "description": "Sophos Firewall policy, zone, object, and administration review baseline.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-SNMP-001"
+      ]
+    },
+    {
+      "id": "sonicwall-sonicos-baseline",
+      "name": "SonicWall SonicOS Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "sonicwall"
+      ],
+      "description": "SonicOS zone, policy, service, and administration review baseline.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-SNMP-001",
+        "FRR-NTP-001"
+      ]
+    },
+    {
+      "id": "pfsense-baseline",
+      "name": "pfSense Firewall Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "pfsense"
+      ],
+      "description": "pfSense firewall policy, interface, service, VPN, and administration review baseline.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-SNMP-001",
+        "FRR-NTP-001",
+        "FRR-VPN-002"
+      ]
+    },
+    {
+      "id": "opnsense-baseline",
+      "name": "OPNsense Firewall Best-Practice Checks",
+      "version": "2026.07",
+      "status": "active",
+      "category": "vendor",
+      "applies_to": [
+        "opnsense"
+      ],
+      "description": "OPNsense firewall policy, interface, service, VPN, and administration review baseline.",
+      "virtual_constructs": [],
+      "controls": [],
+      "mapped_rule_ids": [
+        "FRR-POLICY-001",
+        "FRR-POLICY-006",
+        "FRR-POLICY-007",
+        "FRR-POLICY-008",
+        "FRR-POLICY-009",
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-MGMT-003",
+        "FRR-MGMT-005",
+        "FRR-SNMP-001",
+        "FRR-NTP-001",
+        "FRR-VPN-002"
+      ]
+    },
+    {
+      "id": "frr-baseline",
+      "name": "FRR Firewall Security Baseline",
+      "version": "2026.06",
+      "status": "archived",
+      "category": "internal",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Archived previous baseline retained for historical audit traceability.",
+      "virtual_constructs": [],
+      "controls": []
+    },
+    {
+      "id": "frr-platform-defaults",
+      "name": "FRR Platform Default Assertions",
+      "version": "2026.09",
+      "status": "active",
+      "category": "internal",
+      "applies_to": [
+        "all"
+      ],
+      "description": "Controls that report a setting from the platform's documented default because the export does not state it either way. Every finding here is an assertion about the device drawn from vendor documentation rather than a reading of the configuration, so all of them are raised for manual validation and none can be counted as a confirmed weakness. Ships disabled: enabling it changes what the report claims.",
+      "virtual_constructs": [],
+      "controls": [
+        {
+          "id": "FRR-SERVICE-003",
+          "enabled": false,
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "title": "CDP is enabled by platform default (not stated in the export)",
+          "description": "Cisco Discovery Protocol is in force on this platform unless a configuration line disables it, and this export contains no CDP line in either direction. CDP broadcasts the device model, software version, native VLAN and management address to anything on the segment, which hands an attacker on an access port a hardware and version inventory before they have authenticated to anything. This finding is asserted from vendor documentation for the platform, not read from the configuration, and is therefore raised for manual validation rather than as a confirmed weakness: run the verification command in the evidence to settle it, then disable CDP on ports facing anything but Cisco equipment that needs it. This control ships disabled, because enabling it makes the report state conclusions the configuration file does not support on its own.",
+          "impact": "Device identity, software version and network topology detail are advertised to directly connected equipment, which gives an attacker on the same segment a map of the network without probing it.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco NX-OS security hardening",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            }
+          ],
+          "recommendation": "Confirm whether CDP is required. Where it is not, disable it: it advertises the device model, software version and port to anything on the segment."
+        }
+      ]
+    }
+  ]
+}

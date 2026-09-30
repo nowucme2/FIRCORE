@@ -1,0 +1,22 @@
+{
+  "rule_id": "FRR-KB-SVC-001",
+  "title": "Unused services must be disabled",
+  "description": "Unnecessary services increase management and attack surface.",
+  "severity": "medium",
+  "category": "attack-surface",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "field_not_contains", "path": "enabled_services", "values": ["finger", "chargen", "daytime", "ftp", "tftp"]},
+  "pass_condition": "No known unused or legacy service is enabled",
+  "fail_condition": "A known unused or legacy service is enabled",
+  "evidence_required": ["enabled_services"],
+  "remediation": "Disable unused services and document any business exception.",
+  "secure_config_example": "no service tcp-small-servers; no service udp-small-servers; disable ftp/tftp where unsupported",
+  "references": [{"title": "Disable unnecessary services", "source": "CIS Controls"}],
+  "mapped_standards": [
+    {"standard": "CIS Controls", "control": "4.8", "description": "Uninstall or disable unnecessary services."},
+    {"standard": "PCI DSS", "control": "2.2.4", "description": "Only necessary services are enabled."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

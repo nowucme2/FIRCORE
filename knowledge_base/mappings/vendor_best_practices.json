@@ -1,0 +1,14 @@
+{
+  "standard": "Vendor Best-Practice Guides",
+  "version": "2026.07-local",
+  "source_status": "manual/vendor documentation import until connectors are built",
+  "vendors": ["cisco_asa", "fortinet_fortigate", "palo_alto_networks", "check_point", "juniper_srx", "sophos_firewall", "sonicwall"],
+  "mappings": [
+    {"rule_id": "FRR-KB-MGMT-001", "control": "VENDOR-MGMT-1", "description": "Disable Telnet and cleartext management."},
+    {"rule_id": "FRR-KB-MGMT-002", "control": "VENDOR-MGMT-2", "description": "Use SSHv2 or HTTPS for management."},
+    {"rule_id": "FRR-KB-MGMT-003", "control": "VENDOR-MGMT-3", "description": "Use SNMPv3 if SNMP is required."},
+    {"rule_id": "FRR-KB-LOG-001", "control": "VENDOR-LOG-1", "description": "Enable logging and forwarding."},
+    {"rule_id": "FRR-KB-POLICY-001", "control": "VENDOR-POLICY-1", "description": "Avoid broad any-any permit rules."},
+    {"rule_id": "FRR-KB-MGMT-005", "control": "VENDOR-MGMT-4", "description": "Restrict management access to approved networks."}
+  ]
+}

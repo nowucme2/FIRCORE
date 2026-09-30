@@ -1,0 +1,169 @@
+{
+  "rules": [
+    {
+      "id": "FRR-POLICY-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "PCI DSS 4.x Network Security Controls", "CIS Controls v8 Network Infrastructure Controls"],
+      "title": "Overly permissive allow rule: {policy_name}",
+      "severity": "high",
+      "description": "An enabled allow rule permits broad source, destination, and service scope.",
+      "compliance": [
+        {
+          "framework": "PCI DSS",
+          "control": "1.2.1",
+          "description": "Restrict inbound and outbound traffic to what is necessary."
+        }
+      ],
+      "references": [
+        {
+          "title": "Firewall rulebase least privilege",
+          "source": "Internal FRR knowledge base"
+        }
+      ]
+    },
+    {
+      "id": "FRR-LOG-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "PCI DSS 4.x Network Security Controls", "NIST SP 800-53 Rev. 5 Boundary Protection and Audit Controls"],
+      "title": "Security policy logging is disabled: {policy_name}",
+      "severity": "medium",
+      "description": "An enabled allow rule does not record matching traffic.",
+      "compliance": [
+        {
+          "framework": "NIST SP 800-53",
+          "control": "AU-2",
+          "description": "Identify and log auditable events."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-MGMT-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "CIS Controls v8 Network Infrastructure Controls", "NIST SP 800-53 Rev. 5 Boundary Protection and Audit Controls"],
+      "title": "Insecure management service enabled",
+      "severity": "high",
+      "description": "One or more cleartext management services were detected.",
+      "compliance": [
+        {
+          "framework": "CIS Controls",
+          "control": "12.8",
+          "description": "Manage network infrastructure securely."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-MGMT-002",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "CIS Controls v8 Network Infrastructure Controls"],
+      "title": "SNMP management service enabled",
+      "severity": "medium",
+      "description": "SNMP was detected as an enabled management service. Confirm that only SNMPv3 with approved access restrictions is used.",
+      "compliance": [
+        {
+          "framework": "CIS Controls",
+          "control": "12.8",
+          "description": "Manage network infrastructure securely."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-POLICY-002",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "CIS Controls v8 Network Infrastructure Controls"],
+      "title": "Duplicate security policy detected",
+      "severity": "low",
+      "description": "Multiple enabled security policies have the same source, destination, service, and action. Duplicate policies increase rulebase complexity.",
+      "compliance": [
+        {
+          "framework": "CIS Controls",
+          "control": "12.2",
+          "description": "Establish and maintain a secure network architecture."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-POLICY-003",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "CIS Controls v8 Network Infrastructure Controls"],
+      "title": "Security policy may be shadowed: {policy_name}",
+      "severity": "medium",
+      "description": "An earlier policy appears to match the same or broader traffic, which may prevent this policy from being reached.",
+      "compliance": [
+        {
+          "framework": "CIS Controls",
+          "control": "12.2",
+          "description": "Establish and maintain a secure network architecture."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-RESILIENCE-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline"],
+      "title": "High availability is not detected",
+      "severity": "low",
+      "description": "No high availability configuration was extracted. Confirm whether the firewall is expected to run as a standalone device or as part of an HA pair.",
+      "compliance": [
+        {
+          "framework": "Internal Standard",
+          "control": "FRR-HA-1",
+          "description": "Critical firewall deployments should document resilience design."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-FILTER-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "PCI DSS 4.x Network Security Controls"],
+      "title": "No network filtering rules were extracted",
+      "severity": "low",
+      "description": "No security policy or filtering rulebase was extracted for this review target. Confirm whether filtering is configured elsewhere or unsupported by the parser.",
+      "compliance": [
+        {
+          "framework": "PCI DSS",
+          "control": "1.2.1",
+          "description": "Restrict inbound and outbound traffic to what is necessary."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-ADMIN-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "CIS Controls v8 Network Infrastructure Controls"],
+      "title": "Administrative session timeout is not confirmed",
+      "severity": "medium",
+      "description": "The parser did not confirm an administrative session timeout of 10 minutes or less.",
+      "compliance": [
+        {
+          "framework": "CIS Controls",
+          "control": "12.8",
+          "description": "Manage network infrastructure securely."
+        }
+      ],
+      "references": []
+    },
+    {
+      "id": "FRR-AUTH-001",
+      "enabled": true,
+      "benchmarks": ["FRR Firewall Security Baseline", "PCI DSS 4.x Network Security Controls"],
+      "title": "Password policy strength is not confirmed",
+      "severity": "low",
+      "description": "The parser did not confirm a strong local password policy for this review target.",
+      "compliance": [
+        {
+          "framework": "PCI DSS",
+          "control": "8.3.6",
+          "description": "Password and authentication policies should meet approved strength requirements."
+        }
+      ],
+      "references": []
+    }
+  ]
+}

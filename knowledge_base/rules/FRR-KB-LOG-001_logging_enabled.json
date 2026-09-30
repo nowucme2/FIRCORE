@@ -1,0 +1,22 @@
+{
+  "rule_id": "FRR-KB-LOG-001",
+  "title": "Logging must be enabled",
+  "description": "Firewall logging must be enabled so policy decisions and security events can be investigated.",
+  "severity": "medium",
+  "category": "logging",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "field_equals", "path": "logging.enabled", "value": true},
+  "pass_condition": "logging.enabled is true",
+  "fail_condition": "logging.enabled is false",
+  "evidence_required": ["logging.enabled", "logging.destinations"],
+  "remediation": "Enable local and/or central syslog logging for allowed and denied security events.",
+  "secure_config_example": "logging enable; syslog destination configured; log at session end",
+  "references": [{"title": "Audit event logging", "source": "NIST SP 800-53"}],
+  "mapped_standards": [
+    {"standard": "NIST SP 800-53", "control": "AU-2", "description": "Auditable events are logged."},
+    {"standard": "PCI DSS", "control": "10.2.1", "description": "Audit logs are enabled."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

@@ -1,0 +1,22 @@
+{
+  "rule_id": "FRR-KB-POLICY-001",
+  "title": "Firewall rule must not be ANY-ANY",
+  "description": "Broad any-any allow rules violate least privilege and should be replaced with scoped rules.",
+  "severity": "high",
+  "category": "policy",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "policy_no_any_any", "path": "security_policies"},
+  "pass_condition": "No enabled allow policy permits any source to any destination using any service",
+  "fail_condition": "At least one enabled allow policy is any-any-any",
+  "evidence_required": ["security_policies"],
+  "remediation": "Replace broad allow rules with source, destination, and service-specific policies.",
+  "secure_config_example": "source APP_SUBNET destination DB_SUBNET service TCP_443 action allow log enable",
+  "references": [{"title": "Least privilege firewall rules", "source": "PCI DSS / vendor best practice"}],
+  "mapped_standards": [
+    {"standard": "PCI DSS", "control": "1.2.1", "description": "Restrict traffic to what is necessary."},
+    {"standard": "NIST SP 800-53", "control": "SC-7", "description": "Boundary communications are controlled."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

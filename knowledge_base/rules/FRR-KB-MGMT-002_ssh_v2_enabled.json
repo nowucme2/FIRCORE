@@ -1,0 +1,22 @@
+{
+  "rule_id": "FRR-KB-MGMT-002",
+  "title": "SSHv2 or HTTPS management must be enabled",
+  "description": "Secure encrypted management should be available when management services are configured.",
+  "severity": "medium",
+  "category": "management-plane",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "field_contains", "path": "management_services", "values": ["ssh", "https"]},
+  "pass_condition": "management_services includes ssh or https",
+  "fail_condition": "No secure management protocol is extracted",
+  "evidence_required": ["management_services"],
+  "remediation": "Enable SSHv2 or HTTPS and disable cleartext management.",
+  "secure_config_example": "ip ssh version 2 / set admin-https enable",
+  "references": [{"title": "Secure administrative access", "source": "Vendor Best-Practice Guides"}],
+  "mapped_standards": [
+    {"standard": "PCI DSS", "control": "2.2.7", "description": "Non-console administrative access is encrypted."},
+    {"standard": "NIST SP 800-53", "control": "AC-17", "description": "Remote access is protected."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

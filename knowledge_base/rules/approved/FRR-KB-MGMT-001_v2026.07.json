@@ -1,0 +1,29 @@
+{
+  "rule_id": "FRR-KB-MGMT-001",
+  "rule_version": "2026.07",
+  "source_version": "2026.07-local",
+  "effective_date": "2026-07-09",
+  "deprecated_date": null,
+  "status": "approved",
+  "changelog": ["Initial approved sample rule for Telnet-disabled control."],
+  "approved_by": "system-seed",
+  "approved_at": "2026-07-09T00:00:00Z",
+  "title": "Telnet management must be disabled",
+  "description": "Cleartext Telnet management exposes credentials and administrative sessions.",
+  "severity": "high",
+  "category": "management-plane",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "field_not_contains", "path": "management_services", "value": "telnet"},
+  "pass_condition": "management_services does not include telnet",
+  "fail_condition": "management_services includes telnet",
+  "evidence_required": ["management_services"],
+  "remediation": "Disable Telnet and use SSHv2 or HTTPS restricted to approved management networks.",
+  "secure_config_example": "no telnet management; enable ssh version 2; restrict management ACL",
+  "references": [{"title": "Vendor secure management guidance", "source": "Vendor Best-Practice Guides"}],
+  "mapped_standards": [
+    {"standard": "PCI DSS", "control": "2.2.4", "description": "Only necessary services are enabled."},
+    {"standard": "CIS Controls", "control": "12.8", "description": "Manage network infrastructure securely."}
+  ],
+  "version": "2026.07"
+}

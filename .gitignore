@@ -1,0 +1,56 @@
+# Python environments and caches
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+*.orig
+*.bak
+*.rej
+*~
+.coverage
+coverage.xml
+htmlcov/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime data: uploaded firewall configurations, reports, and audit history
+storage/
+
+# Downloaded knowledge-marketplace cache and local marketplace state
+knowledge_base/benchmark_marketplace/raw/
+knowledge_base/benchmark_marketplace/manifest.json
+knowledge_base/vulnerability_marketplace/raw/
+knowledge_base/vulnerability_marketplace/manifest.json
+
+# Generated and temporary output (scratch configs, reports, screenshots live in tmp/)
+tmp/
+output/
+/frr-report-*.html
+
+# Windows alternate-data-stream artifacts created when copying files from Windows
+*:Zone.Identifier
+*DocumentSummaryInformation*
+*:{*}
+
+# Local agent/editor/OS state
+.agents/
+.codex/
+.git-local/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private, never committed: the owner's /flow explainer, demo script and design notes.
+blacklist/
+
+# Automatic catalog snapshots written on every KB update
+knowledge_base/vulnerability_marketplace/catalog_backups/

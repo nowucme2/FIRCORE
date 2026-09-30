@@ -1,0 +1,475 @@
+{
+  "_about": [
+    "Nipper control code -> the FRR control(s) that cover the same condition.",
+    "Keyed on Nipper's own stable code (the id attribute of each finding heading,",
+    "'SECURITY.<CODE>'), not on its prose title, so the mapping survives report",
+    "layout and wording changes.",
+    "",
+    "'frr' lists the controls any of which counts as covering the Nipper finding.",
+    "An empty 'frr' means FRR has no equivalent: that is a gap, and the harness",
+    "reports it as one rather than hiding it.",
+    "",
+    "'deliberate' marks a Nipper control FRR intentionally does not mirror. These",
+    "are excluded from the accuracy denominator and the reason is stated."
+  ],
+  "controls": {
+    "FILTERRULE-ANYSRC": {
+      "title": "Filter Rules Allow From Any Source Address",
+      "frr": [
+        "FRR-POLICY-006",
+        "FRR-POLICY-016",
+        "FRR-FLOW-001"
+      ]
+    },
+    "FILTERRULE-ANYDST": {
+      "title": "Filter Rules Allow To Any Destination Address",
+      "frr": [
+        "FRR-POLICY-007",
+        "FRR-POLICY-016",
+        "FRR-FLOW-002"
+      ]
+    },
+    "FILTERRULE-ANYPRT": {
+      "title": "Filter Rules Allow To Any Port",
+      "frr": [
+        "FRR-POLICY-008",
+        "FRR-FLOW-009"
+      ]
+    },
+    "FILTERRULE-ALLPROTO": {
+      "title": "Filter Rules Allow Any Protocol",
+      "frr": [
+        "FRR-POLICY-015",
+        "FRR-FLOW-010"
+      ]
+    },
+    "FILTERRULE-NO-ADMIN": {
+      "title": "Rules Allow Access To Administrative Services",
+      "frr": [
+        "FRR-POLICY-022",
+        "FRR-MGMT-006",
+        "FRR-MGMT-007",
+        "FRR-FLOW-013"
+      ]
+    },
+    "FILTERRULE-NO-CLRTEXT": {
+      "title": "Rules Allow Access To Clear-Text Services",
+      "frr": [
+        "FRR-POLICY-009",
+        "FRR-FLOW-014"
+      ]
+    },
+    "FILTERRULE-NO-SENS": {
+      "title": "Rules Allow Access To Potentially Sensitive Services",
+      "frr": [
+        "FRR-POLICY-010",
+        "FRR-POLICY-011",
+        "FRR-FLOW-015"
+      ]
+    },
+    "FILTERRULE-NO-UNNE": {
+      "title": "Rules Allow Access To Potentially Unnecessary Services",
+      "frr": [
+        "FRR-FLOW-016"
+      ],
+      "note": "Nipper names a fixed list -- echo, discard, daytime, qotd, chargen, whoispp, gopher, finger -- and reports the rules that permit each. FRR-FLOW-016 checks the same list."
+    },
+    "FILTERRULE-ALLOWLOG": {
+      "title": "Filter Rules Allow Without Logging",
+      "frr": [
+        "FRR-LOG-001"
+      ]
+    },
+    "FILTERRULE-DENYLOG": {
+      "title": "Filter Rules Deny Without Logging",
+      "frr": [
+        "FRR-POLICY-005"
+      ]
+    },
+    "FILTERRULE-REJECT": {
+      "title": "Filter Rules With Reject Action",
+      "frr": [
+        "FRR-POLICY-005"
+      ]
+    },
+    "FILTER-NODROPLOG": {
+      "title": "Filter Rule List Does Not End With Drop All And Log",
+      "frr": [
+        "FRR-POLICY-014",
+        "FRR-FLOW-017"
+      ]
+    },
+    "FILTER-NO-RULES": {
+      "title": "No Network Filtering Rules Were Configured",
+      "frr": [
+        "FRR-FILTER-001"
+      ]
+    },
+    "FILTERRULE-SUBSRC": {
+      "title": "Filter Rules Allow From A Subnet",
+      "frr": [
+        "FRR-POLICY-017",
+        "FRR-FLOW-005"
+      ],
+      "deliberate": "FRR collapses breadth variants and ignores anything no wider than a /24, so the rule that opens a /12 is not buried."
+    },
+    "FILTERRULE-SUBDST": {
+      "title": "Filter Rules Allow To A Subnet",
+      "frr": [
+        "FRR-POLICY-018",
+        "FRR-FLOW-006"
+      ],
+      "deliberate": "As FILTERRULE-SUBSRC."
+    },
+    "FILTERRULE-RNGSRC": {
+      "title": "Filter Rules Allow From A Network Address Range",
+      "frr": [
+        "FRR-POLICY-017",
+        "FRR-FLOW-007"
+      ],
+      "deliberate": "As FILTERRULE-SUBSRC."
+    },
+    "FILTERRULE-RNGDST": {
+      "title": "Filter Rules Allow To A Network Address Range",
+      "frr": [
+        "FRR-POLICY-018",
+        "FRR-FLOW-008"
+      ],
+      "deliberate": "As FILTERRULE-SUBSRC."
+    },
+    "FILTERRULE-RNGPRT": {
+      "title": "Filter Rules Allow To Port Range",
+      "frr": [
+        "FRR-POLICY-018",
+        "FRR-FLOW-011"
+      ],
+      "deliberate": "As FILTERRULE-SUBSRC."
+    },
+    "PASSWORD-AGE": {
+      "title": "Weak Password Age Policy Setting",
+      "frr": [
+        "FRR-AUTH-002"
+      ]
+    },
+    "PASSWD-EXP-WARN": {
+      "title": "Weak Password Expiry Warning Policy Setting",
+      "frr": [
+        "FRR-AUTH-004"
+      ]
+    },
+    "PASSWORD-LEN": {
+      "title": "Weak Minimum Password Length Policy Setting",
+      "frr": [
+        "FRR-AUTH-007"
+      ]
+    },
+    "PASSWORD-COMP": {
+      "title": "Weak Password Complexity Policy Setting",
+      "frr": [
+        "FRR-AUTH-008"
+      ]
+    },
+    "PASSWORD-INC-UPP": {
+      "title": "Weak Uppercase Password Character Policy Setting",
+      "frr": [
+        "FRR-AUTH-008"
+      ]
+    },
+    "PASSWORD-INC-LOW": {
+      "title": "Weak Lowercase Password Character Policy Setting",
+      "frr": [
+        "FRR-AUTH-008"
+      ]
+    },
+    "PASSWORD-INC-NUM": {
+      "title": "Weak Numbers Password Character Policy Setting",
+      "frr": [
+        "FRR-AUTH-008"
+      ]
+    },
+    "PASSWORD-INC-SPE": {
+      "title": "Weak Specials Password Character Policy Setting",
+      "frr": [
+        "FRR-AUTH-008"
+      ]
+    },
+    "PASSWORD-HISTORY": {
+      "title": "Weak Password History Policy Setting",
+      "frr": [
+        "FRR-AUTH-009"
+      ]
+    },
+    "MAX-LOGIN-ATTEMPT": {
+      "title": "Weak User Account Lockout Policy Setting",
+      "frr": [
+        "FRR-AUTH-010"
+      ]
+    },
+    "USER-NO-PASS": {
+      "title": "User Authentication With No Password",
+      "frr": [
+        "FRR-AUTH-001",
+        "FRR-AUTH-003"
+      ]
+    },
+    "USER-CONT-ADM": {
+      "title": "User Account Names Contained admin",
+      "frr": [
+        "FRR-AUTH-006"
+      ]
+    },
+    "CISCO-TYPE5": {
+      "title": "Users Configured With Cisco Type 5 Password Hashing Algorithm",
+      "frr": [
+        "FRR-AUTH-005"
+      ]
+    },
+    "ADMIN-REST": {
+      "title": "User Administrative Restrictions Disabled",
+      "frr": [
+        "FRR-MGMT-008"
+      ]
+    },
+    "ADMIN-LONG-TIMEOUT": {
+      "title": "Long Session Timeout",
+      "frr": [
+        "FRR-ADMIN-003",
+        "FRR-ADMIN-001"
+      ]
+    },
+    "ADMIN-NO-TIMEOUT": {
+      "title": "No Session Timeout",
+      "frr": [
+        "FRR-ADMIN-001"
+      ]
+    },
+    "NO-CONSOLE-TIMEOUT": {
+      "title": "No Console Connection Timeout",
+      "frr": [
+        "FRR-ADMIN-005",
+        "FRR-ADMIN-001"
+      ]
+    },
+    "NO-LINE-EXEC-TIMEOUT": {
+      "title": "No Exec Administrative Line Timeout Configured",
+      "frr": [
+        "FRR-ADMIN-005",
+        "FRR-ADMIN-001"
+      ]
+    },
+    "BANNER-NOPRE": {
+      "title": "No Pre-Logon Banner Message",
+      "frr": [
+        "FRR-BANNER-001"
+      ]
+    },
+    "BANNER-NOPOST": {
+      "title": "No Post Logon Banner Message",
+      "frr": [
+        "FRR-BANNER-002"
+      ]
+    },
+    "TELNET-ENABLED": {
+      "title": "Clear Text Telnet Service Enabled",
+      "frr": [
+        "FRR-MGMT-001"
+      ]
+    },
+    "LINE-WEAK-ACL-IN": {
+      "title": "Administration Line With Weak Inbound ACL Host Restrictions",
+      "frr": [
+        "FRR-MGMT-007"
+      ]
+    },
+    "LINE-NO-ACL-OUT": {
+      "title": "Unrestricted Outbound Administrative Access",
+      "frr": [
+        "FRR-MGMT-006"
+      ]
+    },
+    "TNA-LOG-0002": {
+      "title": "Message Logging Not Enabled",
+      "frr": [
+        "FRR-LOG-002"
+      ]
+    },
+    "TNA-LOG-0005": {
+      "title": "Syslog Logging Not Enabled",
+      "frr": [
+        "FRR-LOG-002"
+      ]
+    },
+    "TNA-LOG-0008": {
+      "title": "Weak Syslog Severity Level Configured",
+      "frr": [
+        "FRR-LOG-003"
+      ]
+    },
+    "NO-TIME-SYNC": {
+      "title": "No Time Synchronization Configured",
+      "frr": [
+        "FRR-NTP-001"
+      ]
+    },
+    "SNMP-USER-WEAK-HASH": {
+      "title": "Weak SNMPv3 User Authentication Hashing Algorithm Configured",
+      "frr": []
+    },
+    "SNMP-USER-NO-AUTH": {
+      "title": "SNMPv3 User Configured With No Authentication or Privacy",
+      "frr": [
+        "FRR-SNMP-001",
+        "FRR-SNMP-002"
+      ]
+    },
+    "SNMP-USER-NO-PRIV": {
+      "title": "SNMPv3 User Configured With No Privacy",
+      "frr": [
+        "FRR-SNMP-002"
+      ]
+    },
+    "TNA-INTR-0001": {
+      "title": "Interfaces Were Configured With No Filtering",
+      "frr": [
+        "FRR-INTF-001"
+      ]
+    },
+    "TNA-INTR-0002": {
+      "title": "Potentially Unused Network Interfaces",
+      "frr": [
+        "FRR-INTF-003"
+      ]
+    },
+    "TNA-INTR-0003": {
+      "title": "Switch Port Security Disabled",
+      "frr": [
+        "FRR-L2-003"
+      ]
+    },
+    "TNA-ROUT-0031": {
+      "title": "Routing protocol weakness",
+      "frr": [
+        "FRR-ROUTE-001",
+        "FRR-ROUTE-002",
+        "FRR-ROUTE-003"
+      ]
+    },
+    "NSA-FLTR-007": {
+      "title": "Rules Allow Access To Administrative Services (NSA)",
+      "frr": [
+        "FRR-POLICY-022"
+      ]
+    },
+    "FILTERRULE-ANYIP": {
+      "title": "Filter Rules Allow Any IP",
+      "frr": [
+        "FRR-POLICY-015",
+        "FRR-FLOW-010"
+      ],
+      "note": "Nipper reports the same rules under ALLPROTO; both mean a rule that names no IP protocol."
+    },
+    "SNMP-NO-TFTP-ACL": {
+      "title": "No SNMP TFTP Server Access List Configured",
+      "frr": [
+        "FRR-SNMP-003"
+      ]
+    },
+    "TNA-PRO-0015": {
+      "title": "STP BPDU Guard Was Not Enabled",
+      "frr": [
+        "FRR-L2-005",
+        "FRR-L2-002",
+        "FRR-L2-004"
+      ]
+    },
+    "TNA-PRO-0017": {
+      "title": "STP Loop Guard Not Enabled",
+      "frr": [
+        "FRR-L2-007"
+      ]
+    },
+    "TNA-PRO-0019": {
+      "title": "STP Root Guard Not Enabled",
+      "frr": [
+        "FRR-L2-006"
+      ]
+    },
+    "NTP-NO-AUTH": {
+      "title": "Not All NTP Time Sources Were Authenticated",
+      "frr": [
+        "FRR-NTP-002"
+      ]
+    },
+    "RSH-ENABLED": {
+      "title": "Clear Text HTTP Service Enabled",
+      "frr": [
+        "FRR-MGMT-001"
+      ]
+    },
+    "SNMP-CLEARTEXT-ENABLED": {
+      "title": "Clear-Text SNMP In Use",
+      "frr": [
+        "FRR-MGMT-002",
+        "FRR-SNMP-001"
+      ]
+    },
+    "SNMP-DEFAULT-COMMUNITY": {
+      "title": "Default SNMP Community Strings Were Configured",
+      "frr": [
+        "FRR-MGMT-002",
+        "FRR-SNMP-001"
+      ],
+      "note": "FRR-MGMT-002 now owns the community string: it names each one and the version in its description. FRR reports that a community is configured, not whether the string itself is guessable."
+    },
+    "SNMP-WEAK-COMMUNITY": {
+      "title": "Weak SNMP Community Strings Were Configured",
+      "frr": [
+        "FRR-MGMT-002",
+        "FRR-SNMP-001"
+      ],
+      "note": "FRR-MGMT-002 now owns the community string: it names each one and the version in its description. FRR reports that a community is configured, not whether the string itself is guessable."
+    },
+    "SNMP-TRP-WEAK": {
+      "title": "Weak SNMP Trap Community Strings",
+      "frr": [
+        "FRR-MGMT-002",
+        "FRR-SNMP-001"
+      ],
+      "note": "FRR-MGMT-002 now owns the community string: it names each one and the version in its description. FRR reports that a community is configured, not whether the string itself is guessable."
+    },
+    "SNMP-TRP-DICT": {
+      "title": "Dictionary-Based SNMP Trap Community Strings",
+      "frr": [
+        "FRR-SNMP-001"
+      ]
+    },
+    "TNA-PRO-0001": {
+      "title": "CDP Was Enabled",
+      "frr": []
+    },
+    "TNA-PRO-0008": {
+      "title": "LLDP Was Enabled",
+      "frr": []
+    },
+    "TNA-ROUT-0020": {
+      "title": "IP Source Routing Was Enabled",
+      "frr": []
+    },
+    "DNS-LOOKUP": {
+      "title": "DNS Lookups Were Enabled",
+      "frr": []
+    },
+    "FILTERRULE-NO-ICMP": {
+      "title": "Filter Rules Allow ICMP",
+      "frr": [
+        "FRR-FLOW-012"
+      ]
+    }
+  },
+  "_boilerplate": [
+    "INTRO",
+    "CONCLUSIONS",
+    "RECOMMENDATIONS",
+    "MITIGATION"
+  ]
+}

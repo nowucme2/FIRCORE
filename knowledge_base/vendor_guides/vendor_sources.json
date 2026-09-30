@@ -1,0 +1,12 @@
+{
+  "automation_status": "manual/vendor documentation import until connectors are built",
+  "vendors": [
+    {"vendor": "Cisco", "url": "https://www.cisco.com/"},
+    {"vendor": "Fortinet", "url": "https://docs.fortinet.com/"},
+    {"vendor": "Palo Alto Networks", "url": "https://docs.paloaltonetworks.com/"},
+    {"vendor": "Check Point", "url": "https://sc1.checkpoint.com/documents/"},
+    {"vendor": "Juniper", "url": "https://www.juniper.net/documentation/"},
+    {"vendor": "Sophos", "url": "https://docs.sophos.com/"},
+    {"vendor": "SonicWall", "url": "https://www.sonicwall.com/support/technical-documentation/"}
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "rule_id": "FRR-KB-NTP-001",
+  "title": "NTP must be configured",
+  "description": "Reliable timestamps are required for event correlation and incident review.",
+  "severity": "low",
+  "category": "logging",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "field_non_empty", "path": "ntp_servers"},
+  "pass_condition": "ntp_servers contains one or more servers",
+  "fail_condition": "No NTP server is extracted",
+  "evidence_required": ["ntp_servers"],
+  "remediation": "Configure approved internal or trusted NTP servers.",
+  "secure_config_example": "ntp server 192.0.2.10 prefer",
+  "references": [{"title": "Time synchronization", "source": "NIST SP 800-53"}],
+  "mapped_standards": [
+    {"standard": "NIST SP 800-53", "control": "AU-8", "description": "Use synchronized time stamps."},
+    {"standard": "CIS Controls", "control": "8.4", "description": "Standardize time synchronization."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

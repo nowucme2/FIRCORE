@@ -1,0 +1,22 @@
+{
+  "rule_id": "FRR-KB-MGMT-005",
+  "title": "Management access must be restricted",
+  "description": "Administrative access should be limited to approved management networks or hosts.",
+  "severity": "high",
+  "category": "management-plane",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "management_restricted", "path": "management_access", "restriction_path": "management_access.allowed_sources"},
+  "pass_condition": "Management access includes one or more approved allowed_sources and is not any/all",
+  "fail_condition": "Management access is unrestricted or allowed_sources includes any/all",
+  "evidence_required": ["management_access.allowed_sources"],
+  "remediation": "Restrict management access with ACLs, trusted hosts, management interfaces, or administrative profiles.",
+  "secure_config_example": "allowed_sources: 10.10.10.0/24, 192.0.2.10/32",
+  "references": [{"title": "Management access restriction", "source": "Vendor Best-Practice Guides"}],
+  "mapped_standards": [
+    {"standard": "PCI DSS", "control": "1.2.6", "description": "Management access is restricted."},
+    {"standard": "NIST SP 800-53", "control": "AC-17", "description": "Remote access is limited to authorized sources."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

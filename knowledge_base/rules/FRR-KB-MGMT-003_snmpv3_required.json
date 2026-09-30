@@ -1,0 +1,21 @@
+{
+  "rule_id": "FRR-KB-MGMT-003",
+  "title": "SNMP must use SNMPv3",
+  "description": "SNMPv1/v2c communities are weak and should not be accepted for secure firewall administration.",
+  "severity": "medium",
+  "category": "management-plane",
+  "affected_vendor": ["all"],
+  "affected_product": ["firewall", "router", "security-gateway"],
+  "config_check_logic": {"operator": "field_not_contains", "path": "management_services", "value": "snmp"},
+  "pass_condition": "SNMP is absent, or parser confirms SNMPv3 in future vendor-specific logic",
+  "fail_condition": "SNMP is present without SNMPv3 evidence",
+  "evidence_required": ["management_services", "snmp_version"],
+  "remediation": "Disable SNMP or migrate to SNMPv3 with authentication, privacy, and restricted managers.",
+  "secure_config_example": "snmp-server group SECURE v3 priv; restrict manager source",
+  "references": [{"title": "SNMPv3 management hardening", "source": "Vendor Best-Practice Guides"}],
+  "mapped_standards": [
+    {"standard": "CIS Controls", "control": "12.8", "description": "Manage network infrastructure securely."}
+  ],
+  "version": "2026.07",
+  "status": "active"
+}

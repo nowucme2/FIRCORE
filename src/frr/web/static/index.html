@@ -1,0 +1,1131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <!-- Inline so there is no second request to 404 on. The browser asks for
+         /favicon.ico on every load whether or not the page declares one. -->
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1220'/%3E%3Cpath d='M16 4l10 4v7c0 6-4 10-10 13C10 25 6 21 6 15V8z' fill='none' stroke='%2338bdf8' stroke-width='2.2'/%3E%3Cpath d='M11 16h10M11 12h10M11 20h6' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<title>FICORE · Firewall Configuration Review Engine</title>
+    <link rel="stylesheet" href="/static/styles.css?v=20260929-netmapflows" />
+    <link rel="stylesheet" href="/static/theme.css?v=20260929-netmapflows" />
+  </head>
+  <body>
+    <main id="app" class="app-shell">
+      <section id="loginView" class="login-view">
+        <div class="brand-panel">
+          <div class="ficore-hero">
+            <svg class="ficore-logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="fgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs><path d="M24 3l17 6.5v12c0 10.2-6.9 18.4-17 23.5C13.9 39.9 7 31.7 7 21.5v-12z" fill="url(#fgA)"/><path d="M24 7.6l13 5v9c0 8-5.1 14.6-13 18.9-7.9-4.3-13-10.9-13-18.9v-9z" fill="#0b1422"/><path d="M15.5 18h17M15.5 23.5h17M15.5 29h10" stroke="url(#fgA)" stroke-width="2.6" stroke-linecap="round"/><circle cx="31.5" cy="29" r="2.3" fill="#2dd4bf"/></svg>
+            <div>
+              <div class="ficore-wordmark">FICORE</div>
+              <div class="ficore-tagline">Firewall Configuration Review Engine</div>
+            </div>
+          </div>
+          <h1>Every rule read. Every finding proven.</h1>
+          <p>
+            Deterministic firewall analysis across eleven vendors, with the exact configuration line
+            behind every finding, AI-assisted explanations, fix plans, compliance mapping and
+            professional reports.
+          </p>
+        </div>
+
+        <form id="loginForm" class="login-panel">
+          <div>
+            <p class="eyebrow">Secure access</p>
+            <h2>Sign in</h2>
+          </div>
+          <label>
+            Email
+            <input id="email" name="email" type="email" value="admin@example.com" autocomplete="username" required />
+          </label>
+          <label>
+            Password
+            <input
+              id="password"
+              name="password"
+              type="password"
+              value="ChangeMe123!"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <button type="submit" class="primary-action">Sign in</button>
+          <p id="loginError" class="error-text" role="alert"></p>
+        </form>
+      </section>
+
+      <section id="workspaceView" class="workspace-view hidden">
+        <!--
+          One vertical rail instead of a strip that had grown to eight items.
+          Grouped by what the reader is doing: the review, then administering
+          the tool, then their own account. Click handling is unchanged -- it is
+          delegated on `data-workspace-tab`, not on any class.
+        -->
+        <nav class="sidebar" aria-label="Workspace sections">
+          <div class="sidebar-brand">
+            <svg class="ficore-logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="fgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs><path d="M24 3l17 6.5v12c0 10.2-6.9 18.4-17 23.5C13.9 39.9 7 31.7 7 21.5v-12z" fill="url(#fgB)"/><path d="M24 7.6l13 5v9c0 8-5.1 14.6-13 18.9-7.9-4.3-13-10.9-13-18.9v-9z" fill="#0b1422"/><path d="M15.5 18h17M15.5 23.5h17M15.5 29h10" stroke="url(#fgB)" stroke-width="2.6" stroke-linecap="round"/><circle cx="31.5" cy="29" r="2.3" fill="#2dd4bf"/></svg>
+            <span class="sidebar-brand-text"><span class="ficore-wordmark small">FICORE</span><small>Firewall Configuration Review Engine</small></span>
+          </div>
+
+          <p class="sidebar-group">Overview</p>
+          <button id="dashboardWorkspaceButton" class="sidebar-item active" type="button" data-workspace-tab="dashboard">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/><path d="M5 16h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1"/><path d="M15 12h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1"/><path d="M15 4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1"/></svg><span class="nav-label">Dashboard</span>
+          </button>
+
+          <p class="sidebar-group">Review</p>
+          <button id="uploadWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="upload">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.6 4.4 0 0 1 0-9 5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1"/><path d="M9 15l3-3 3 3"/><path d="M12 12v9"/></svg><span class="nav-label">Upload</span>
+          </button>
+          <button id="resultsWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="results" data-roles="admin consultant">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.46 20.85A12 12 0 0 1 3.5 6 12 12 0 0 0 12 3a12 12 0 0 0 8.5 3 12 12 0 0 1-.09 7.06"/><path d="M15 19l2 2 4-4"/></svg><span class="nav-label">Results</span>
+          </button>
+          <button id="relationshipsWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="relationships" data-roles="admin consultant">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.3 11l7.4-4M8.3 13l7.4 4"/></svg><span class="nav-label">Network map</span>
+          </button>
+          <button id="rescanWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="rescan" data-roles="admin consultant">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2m-.5-4v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"/></svg><span class="nav-label">Rescan</span>
+          </button>
+          <button id="storedWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="stored" data-roles="admin consultant">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/></svg><span class="nav-label">Stored files</span>
+          </button>
+
+          <p class="sidebar-group" data-roles="admin consultant">Manage</p>
+          <button id="adminWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="admin" data-roles="admin consultant">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/><path d="M21 21v-2a4 4 0 0 0-3-3.85"/></svg><span class="nav-label">Administration</span>
+          </button>
+
+          <p class="sidebar-group">Account</p>
+          <button id="profileWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="profile">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.17 18.85A4 4 0 0 1 10 16h4a4 4 0 0 1 3.83 2.86"/></svg><span class="nav-label">Profile</span>
+          </button>
+          <button id="helpWorkspaceButton" class="sidebar-item" type="button" data-workspace-tab="help">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v.01"/><path d="M12 13a2 2 0 0 0 .91-3.78 1.98 1.98 0 0 0-2.41.48"/></svg><span class="nav-label">Help</span>
+          </button>
+        </nav>
+
+        <div class="workspace-main">
+          <header class="topbar">
+            <div>
+              <div class="brand-row">
+                <span id="sessionUser" class="session-user"></span>
+              </div>
+              <h1><span class="ficore-wordmark">FICORE</span> Workspace</h1>
+            </div>
+            <div class="topbar-actions">
+              <span id="sessionRole" class="role-pill"></span>
+              <span id="userAvatar" class="user-avatar" aria-hidden="true"></span>
+              <a class="ghost-action" href="/docs" target="_blank" rel="noreferrer" data-roles="admin">API Docs</a>
+              <button id="logoutButton" class="ghost-action" type="button">Sign out</button>
+            </div>
+          </header>
+
+          <!--
+            Every headline number counts distinct findings. The row used to mix
+            denominators without saying so: "Findings 37" counted controls while
+            "Manual 37" beside it counted instances, and the two were read as the
+            same measurement. Instance counts are now the sub-line, never the
+            figure.
+          -->
+          <section class="metrics-row" aria-label="Review summary">
+            <div class="metric">
+              <span>Device</span>
+              <strong id="vendorMetric">Not reviewed</strong>
+              <small id="deviceSubMetric">Upload a configuration to begin</small>
+            </div>
+            <div class="metric metric-action">
+              <span>Needs action</span>
+              <strong id="actionMetric">0</strong>
+              <small id="actionSubMetric">Critical, high and medium findings</small>
+            </div>
+            <div class="metric">
+              <span>For completeness</span>
+              <strong id="completenessMetric">0</strong>
+              <small id="completenessSubMetric">Low and informational findings</small>
+            </div>
+            <div class="metric">
+              <span>Verify on device</span>
+              <strong id="manualMetric">0</strong>
+              <small id="manualSubMetric">The export could not settle these</small>
+            </div>
+            <div class="metric" data-roles="admin">
+              <span>Knowledge sources</span>
+              <strong id="knowledgeSourcesMetric">0</strong>
+              <small id="pendingKnowledgeMetric">0 pending</small>
+            </div>
+          </section>
+
+
+          <section id="dashboardWorkspacePanel" class="workspace-tab-panel dashboard-panel">
+            <div id="dashboardRoot" class="dashboard-root"><p class="muted-text">Loading dashboard…</p></div>
+          </section>
+
+          <section id="uploadWorkspacePanel" class="workspace-tab-panel hidden">
+            <section class="single-panel-layout">
+            <aside class="upload-panel">
+              <div class="panel-heading">
+                <p class="eyebrow">Configuration</p>
+                <h2>Upload and review</h2>
+              </div>
+
+              <label class="file-drop" for="configFile">
+                <input id="configFile" type="file" accept=".txt,.conf,.cfg,.xml,.json" />
+                <span>Choose firewall configuration</span>
+                <small id="fileName">No file selected</small>
+              </label>
+
+              <label data-roles="admin consultant">
+                Storage folder
+                <select id="storageFolder"></select>
+              </label>
+
+              <label>
+                Review name
+                <input id="reviewName" type="text" placeholder="Example: DR firewall July review" />
+              </label>
+
+              <label data-roles="admin consultant">
+                Client
+                <input id="reviewClient" type="text" list="clientOptions" placeholder="Client company this firewall belongs to" />
+                <datalist id="clientOptions"></datalist>
+              </label>
+
+              <div class="folder-create-row" data-roles="admin consultant">
+                <input id="newStorageFolder" type="text" placeholder="New folder name" />
+                <button id="createFolderButton" class="secondary-action" type="button">Create</button>
+              </div>
+
+              <label data-roles="admin consultant">
+                Custom checklist
+                <textarea
+                  id="customChecklist"
+                  class="checklist-input"
+                  spellcheck="false"
+                  placeholder="One check per line. Example:&#10;contains: logging&#10;not: telnet"
+                ></textarea>
+              </label>
+
+              <label class="file-drop" for="checklistFile" data-roles="admin consultant">
+                <input id="checklistFile" type="file" accept=".xlsx,.csv,.txt" />
+                <span>Choose checklist file</span>
+                <small id="checklistFileName">No checklist file selected</small>
+              </label>
+
+              <!-- Run review closes the left column. Under the configuration
+                   window it would have taken height from the one pane the layout
+                   exists to make large. -->
+              <div class="button-grid">
+                <button id="reviewButton" class="primary-action" type="button">Run review</button>
+                <button id="sampleButton" class="secondary-action" type="button" data-roles="admin consultant">Load sample</button>
+              </div>
+
+              <p id="reviewStatus" class="status-text"></p>
+            </aside>
+            <!--
+              The configuration itself, beside the form that acts on it. The
+              textarea keeps its id so paste-to-review, the file chooser and the
+              sample loader all work unchanged; the gutter and the find bar are
+              drawn around it. Line numbers map 1:1 to rows only while the text
+              does not wrap, which is why the textarea sets `white-space: pre`.
+            -->
+            <aside class="config-workspace" data-roles="admin consultant">
+              <div class="config-toolbar">
+                <div class="config-title">
+                  <span class="guidance-kicker">Configuration</span>
+                  <strong id="configEditorName">No file selected</strong>
+                </div>
+                <div class="config-find">
+                  <input
+                    id="configFind"
+                    type="search"
+                    placeholder="Find text, or a line number"
+                    aria-label="Find in configuration"
+                    autocomplete="off"
+                  />
+                  <button id="configFindPrev" class="secondary-action" type="button" aria-label="Previous match">&#8593;</button>
+                  <button id="configFindNext" class="secondary-action" type="button" aria-label="Next match">&#8595;</button>
+                  <span id="configFindStatus" class="config-find-status"></span>
+                </div>
+              </div>
+              <div id="configEditor" class="config-editor">
+                <div id="configGutter" class="config-gutter" aria-hidden="true"></div>
+                <div class="config-scroll">
+                  <div id="configBlock" class="config-block hidden"></div>
+                  <div id="configBlockPair" class="config-block rule-shadowing hidden"></div>
+                  <div id="configHighlight" class="config-highlight hidden"></div>
+                  <textarea
+                    id="configText"
+                    spellcheck="false"
+                    wrap="off"
+                    aria-label="Firewall configuration"
+                  ></textarea>
+                  <div id="configEmpty" class="config-empty">
+                    <strong>No configuration open</strong>
+                    <p>
+                      Choose a file on the left, or paste a configuration here. FortiGate, Cisco
+                      ASA and IOS, Palo Alto, Check Point, Juniper SRX, Sophos, SonicWall, pfSense
+                      and OPNsense are recognised.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <p class="config-hint">
+                <span id="configLineCount">0 lines</span>
+                &middot; type a line number in Find to jump to it &middot; a finding's proof line
+                opens here once a review has run
+              </p>
+            </aside>
+            <aside class="customer-reports" data-roles="customer">
+              <span class="guidance-kicker">Your reports</span>
+              <h3>Previous reviews</h3>
+              <p class="customer-reports-hint">
+                Reviews you run yourself are kept here. Reviews your consultant ran for your
+                company are on the Dashboard.
+              </p>
+              <div id="customerReportsList" class="customer-reports-list">
+                <p class="muted">No reviews yet.</p>
+              </div>
+              <p id="customerLoadedReview" class="customer-loaded hidden" role="status"></p>
+            </aside>
+            </section>
+          </section>
+
+          <section id="resultsWorkspacePanel" class="workspace-tab-panel hidden">
+            <section class="results-panel">
+              <!--
+                Generate report sits beside the results it describes, with a
+                heading. It used to be four unlabelled buttons wedged into the
+                upload form, below the checklist, with nothing saying what they
+                were. It is one element, not a copy per role: `applyRole` moves it
+                to the customer's upload column, since a customer has no Results
+                tab but still downloads the report.
+              -->
+              <div class="results-header">
+                <div class="panel-heading">
+                  <p class="eyebrow">Deterministic output</p>
+                  <h2>Review workspace</h2>
+                </div>
+
+                <aside id="generateReportCard" class="generate-report">
+                  <div class="generate-report-heading">
+                    <span class="guidance-kicker">Export</span>
+                    <h3>Generate report</h3>
+                  </div>
+                  <div class="report-actions">
+                    <button id="htmlReportButton" type="button" disabled>HTML</button>
+                    <button id="docxReportButton" type="button" disabled>DOCX</button>
+                    <button id="pdfReportButton" type="button" disabled>PDF</button>
+                    <button id="xlsxReportButton" type="button" disabled>Action tracker</button>
+                  </div>
+                  <div id="reportLocationPanel" class="report-location hidden">
+                    <span>Latest report</span>
+                    <strong id="reportLocationText">No report generated yet.</strong>
+                    <div class="inline-actions">
+                      <button id="reportStoredDownloadButton" type="button">Download saved copy</button>
+                      <button id="reportStoredFilesButton" type="button" data-roles="admin consultant">Open Stored files</button>
+                    </div>
+                  </div>
+                  <p id="reportStatus" class="status-text"></p>
+                </aside>
+              </div>
+
+              <div class="tab-bar" role="tablist" aria-label="Review result sections">
+                <button id="findingsTabButton" class="tab-button active" type="button" data-result-tab="findings">
+                  Findings
+                </button>
+                <button id="ruleReviewTabButton" class="tab-button" type="button" data-result-tab="review">
+                  Rule review
+                </button>
+                <button id="inventoryTabButton" class="tab-button" type="button" data-result-tab="inventory">
+                  Inventory
+                </button>
+                <button id="coverageTabButton" class="tab-button" type="button" data-result-tab="coverage">
+                  Coverage
+                </button>
+                <button id="checklistTabButton" class="tab-button" type="button" data-result-tab="checklist">
+                  Checklist
+                </button>
+                <button id="complianceTabButton" class="tab-button" type="button" data-result-tab="compliance">
+                  Compliance
+                </button>
+                <button id="assistantTabButton" class="tab-button" type="button" data-result-tab="assistant">
+                  Assistant
+                </button>
+              </div>
+
+              <div id="emptyState" class="empty-state">
+                <h3>No review yet</h3>
+                <p>Upload or paste a firewall configuration, then run a deterministic review.</p>
+              </div>
+
+              <section id="findingsTabPanel" class="result-tab-panel">
+                <div id="summaryBlock" class="summary-block hidden"></div>
+                <div id="findingsControls" class="findings-controls hidden">
+                  <label>
+                    Severity
+                    <select id="findingSeverityFilter">
+                      <option value="all">All severities</option>
+                      <option value="critical">Critical</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                      <option value="info">Info</option>
+                    </select>
+                  </label>
+                  <label>
+                    Result
+                    <select id="findingStatusFilter">
+                      <option value="all">All results</option>
+                      <option value="confirmed">FAIL</option>
+                      <option value="manual_validation">MANUAL</option>
+                      <option value="informational">INFO</option>
+                    </select>
+                  </label>
+                  <label>
+                    Firewall / VDOM
+                    <select id="findingFirewallFilter">
+                      <option value="all">All firewalls</option>
+                    </select>
+                  </label>
+                  <label class="findings-search">
+                    Search
+                    <input id="findingSearch" type="search" placeholder="Search rule, IP, VLAN, interface, finding..." />
+                  </label>
+                  <button id="findingClearFilters" class="secondary-action findings-clear" type="button">Clear</button>
+                  <label class="hidden">
+                    Jump to finding
+                    <select id="findingJumpSelect">
+                      <option value="">Select finding</option>
+                    </select>
+                  </label>
+                </div>
+                <div id="findingsList" class="findings-list"></div>
+                <div id="flowTestCases" class="hidden"></div>
+              </section>
+
+              <!--
+                Rule review: the rule checks a consultant writes up. One row of
+                buttons with counts; the chosen answer below. Shadowed rules and
+                conflicts are explained pair by pair.
+              -->
+              <section id="relationshipTabPanel" class="result-tab-panel rule-review hidden">
+                <div id="ruleReviewChips" class="rr-chips" role="tablist" aria-label="Rule checks"></div>
+                <div id="ruleReviewHead" class="rr-head"></div>
+                <div id="relationshipList" class="relationship-list"></div>
+              </section>
+
+              <section id="inventoryTabPanel" class="result-tab-panel hidden">
+                <div id="inventoryControls" class="findings-controls inventory-controls hidden">
+                  <label>
+                    Jump to section
+                    <select id="inventorySectionJump">
+                      <option value="">Select section</option>
+                    </select>
+                  </label>
+                  <label>
+                    Context
+                    <select id="inventoryContextFilter">
+                      <option value="all">All contexts</option>
+                    </select>
+                  </label>
+                  <label>
+                    Search
+                    <input id="inventorySearch" type="search" placeholder="Search interface, object, policy, route..." />
+                  </label>
+                  <label>
+                    Download
+                    <span class="inventory-download">
+                      <select id="inventoryDownloadSelect">
+                        <option value="__all__">Full inventory</option>
+                      </select>
+                      <button id="inventoryDownloadButton" class="secondary-action" type="button">CSV</button>
+                    </span>
+                  </label>
+                </div>
+                <p id="inventoryStatus" class="inventory-status hidden"></p>
+                <div id="inventorySummary" class="inventory-summary hidden"></div>
+                <p class="inventory-map-link">The network map is under <button type="button" class="link-button" data-open-map>Relationships › What talks to what</button>.</p>
+                <div id="inventoryList" class="inventory-list"></div>
+              </section>
+
+              <section id="coverageTabPanel" class="result-tab-panel hidden">
+                <div id="coverageSummary" class="inventory-summary hidden"></div>
+                <div id="coverageList" class="coverage-list"></div>
+              </section>
+
+              <section id="checklistTabPanel" class="result-tab-panel hidden">
+                <div id="checklistSummary" class="inventory-summary hidden"></div>
+                <div id="checklistList" class="checklist-list"></div>
+              </section>
+
+              <section id="complianceTabPanel" class="result-tab-panel hidden">
+                <div id="complianceSummary" class="inventory-summary hidden"></div>
+                <div id="complianceList" class="compliance-list"></div>
+              </section>
+
+
+              <section id="assistantTabPanel" class="result-tab-panel hidden">
+                <div class="assistant-panel">
+                  <div class="assistant-prompts">
+                    <button type="button" data-assistant-question="Summarize the review">Summarize</button>
+                    <button type="button" data-assistant-question="Which findings violate PCI DSS?">PCI DSS</button>
+                    <button type="button" data-assistant-question="Show remediation recommendations">Remediation</button>
+                    <button type="button" data-assistant-question="Give inventory summary">Inventory</button>
+                    <button type="button" data-assistant-question="Explain relationships">Relationships</button>
+                  </div>
+                  <label>
+                    Analyst question
+                    <textarea
+                      id="assistantQuestion"
+                      class="assistant-input"
+                      placeholder="Ask about findings, compliance, remediation, inventory, checklist, or relationships..."
+                    ></textarea>
+                  </label>
+                  <div class="button-grid">
+                    <button id="askAssistantButton" class="primary-action" type="button">Ask assistant</button>
+                    <button id="clearAssistantButton" class="secondary-action" type="button">Clear</button>
+                  </div>
+                  <div id="assistantMessages" class="assistant-messages"></div>
+                  <p id="assistantStatus" class="status-text"></p>
+                </div>
+              </section>
+            </section>
+          </section>
+
+          <!--
+            The network map is a page of its own and holds nothing else: it gets
+            the whole width, without the review's tiles and report buttons.
+          -->
+          <section id="relationshipsWorkspacePanel" class="workspace-tab-panel hidden">
+            <div class="relationships-head">
+              <div>
+                <p class="eyebrow">Relationships</p>
+                <h2>Network map</h2>
+              </div>
+              <p id="relationshipsReview" class="muted-text"></p>
+            </div>
+            <div id="relationshipsEmpty" class="relationship-empty">
+              <strong>No review open</strong>
+              <p>Run a review from Upload, or open one from Stored files, and its network map appears here.</p>
+            </div>
+            <article id="netmapCard" class="netmap-card hidden" aria-label="Network map"></article>
+          </section>
+
+          <section id="rescanWorkspacePanel" class="knowledge-panel workspace-tab-panel hidden">
+            <div class="panel-heading knowledge-heading">
+              <div>
+                <p class="eyebrow">Repeat assessment</p>
+                <h2>Verify a previous scan</h2>
+                <p class="muted-text">Choose the original scan, then provide the updated configuration. Only vulnerabilities from the original scan will be verified.</p>
+              </div>
+              <button id="refreshRescanFilesButton" class="secondary-action" type="button">Refresh scans</button>
+            </div>
+            <section class="rescan-form">
+              <label>
+                Original scan
+                <select id="rescanBaseline"><option value="">Choose an original scan</option></select>
+              </label>
+              <label class="file-drop" for="rescanConfigFile">
+                <input id="rescanConfigFile" type="file" accept=".txt,.conf,.cfg,.xml,.json" />
+                <span>Choose the updated firewall configuration</span>
+                <small id="rescanFileName">No new file selected</small>
+              </label>
+              <label>
+                Rescan name
+                <input id="rescanName" type="text" placeholder="Example: Edge firewall remediation verification" />
+              </label>
+              <button id="runRescanButton" class="primary-action" type="button">Run vulnerability verification</button>
+            </section>
+            <p id="rescanStatus" class="status-text"></p>
+            <section id="rescanReportPanel" class="report-location">
+              <span>Final rescan comparison report</span>
+              <strong id="rescanReportDescription">No completed rescan report is available yet.</strong>
+              <div class="inline-actions">
+                <button id="rescanHtmlReportButton" type="button" disabled>Download HTML</button>
+                <button id="rescanDocxReportButton" type="button" disabled>Download DOCX</button>
+                <button id="rescanPdfReportButton" type="button" disabled>Download PDF</button>
+                <button id="rescanXlsxReportButton" type="button" disabled>Download action tracker</button>
+              </div>
+            </section>
+          </section>
+
+          <section id="storedWorkspacePanel" class="knowledge-panel workspace-tab-panel hidden">
+            <div class="panel-heading knowledge-heading">
+              <div>
+                <p class="eyebrow">Review history</p>
+                <h2>Stored reviews and files</h2>
+              </div>
+              <div class="topbar-actions">
+                <button id="refreshHistoryButton" class="secondary-action" type="button">
+                  Refresh reviews
+                </button>
+                <button id="clearHistoryButton" class="secondary-action danger-action" type="button">
+                  Clear log
+                </button>
+                <button id="refreshFilesButton" class="secondary-action" type="button">
+                  Refresh files
+                </button>
+              </div>
+            </div>
+            <h3 class="subsection-title">Review results</h3>
+            <div id="reviewHistoryList" class="stored-files-list"></div>
+            <p id="historyStatus" class="status-text"></p>
+            <h3 class="subsection-title">Stored files</h3>
+            <div class="bulk-actions">
+              <button id="selectAllFilesButton" class="secondary-action" type="button">Select all</button>
+              <button id="clearFileSelectionButton" class="secondary-action" type="button">Clear selection</button>
+              <button id="deleteSelectedFilesButton" class="secondary-action danger-action" type="button">
+                Delete selected files
+              </button>
+            </div>
+            <label class="stored-files-search">
+              Search stored files
+              <input id="storedFilesSearch" type="search" placeholder="Search file name, folder or path..." />
+            </label>
+            <p id="storedFilesStatus" class="inventory-status hidden"></p>
+            <div id="storedFilesList" class="stored-files-list"></div>
+            <p id="filesStatus" class="status-text"></p>
+          </section>
+
+          <section id="profileWorkspacePanel" class="knowledge-panel workspace-tab-panel hidden">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Your account</p>
+                <h2>Profile</h2>
+              </div>
+            </div>
+
+            <div class="profile-grid">
+              <section class="profile-card">
+                <h3>Details</h3>
+                <dl class="profile-facts">
+                  <dt>Email</dt>
+                  <dd id="profileEmail">&mdash;</dd>
+                  <dt>Role</dt>
+                  <dd id="profileRole">&mdash;</dd>
+                </dl>
+                <p class="panel-hint">
+                  Your email and role are set by whoever created the account. Ask them to change
+                  either.
+                </p>
+                <form id="profileForm" class="profile-form">
+                  <label>
+                    Display name
+                    <input id="profileName" type="text" placeholder="Your name" />
+                  </label>
+                  <button class="primary-action" type="submit">Save name</button>
+                </form>
+                <p id="profileStatus" class="status-text" role="status"></p>
+              </section>
+
+              <section class="profile-card">
+                <h3>Change password</h3>
+                <form id="passwordForm" class="profile-form">
+                  <label>
+                    Current password
+                    <input id="currentPassword" type="password" autocomplete="current-password" required />
+                  </label>
+                  <label>
+                    New password
+                    <input id="newPassword" type="password" autocomplete="new-password" required />
+                  </label>
+                  <label>
+                    Confirm new password
+                    <input id="confirmPassword" type="password" autocomplete="new-password" required />
+                  </label>
+                  <button class="primary-action" type="submit">Change password</button>
+                </form>
+                <p id="passwordStatus" class="status-text" role="status"></p>
+              </section>
+            </div>
+          </section>
+
+          <section id="helpWorkspacePanel" class="knowledge-panel workspace-tab-panel hidden">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Help</p>
+                <h2>Using this tool</h2>
+              </div>
+            </div>
+            <div class="guidance-body">
+                          <h3>Deterministic first, AI second</h3>
+              <ol class="guidance-steps">
+                <li>
+                  <span class="step-number">1</span>
+                  <div>
+                    <strong>Upload an export</strong>
+                    <p>Supply the complete running configuration. A partial or per-context export is detected and reported, because controls it does not contain cannot be assessed.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-number">2</span>
+                  <div>
+                    <strong>Rules run against the parsed model</strong>
+                    <p>Where a finding turns on a configuration statement, it quotes that statement and its line number. If the rulebase cannot be parsed the review fails rather than reporting an empty result.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="step-number">3</span>
+                  <div>
+                    <strong>Review and export</strong>
+                    <p>Findings are attributed to the exact device and context — chassis and VDOM, or zone and rule — then exported as an HTML,
+                    Word or PDF report, or as the action-tracker workbook.</p>
+                  </div>
+                </li>
+              </ol>
+              <div class="guidance-vendors">
+                <h4>Recognised platforms</h4>
+                <div class="vendor-chips">
+                  <span>FortiGate</span>
+                  <span>Cisco ASA</span>
+                  <span>Cisco IOS</span>
+                  <span>Palo Alto</span>
+                  <span>Check Point</span>
+                  <span>Juniper SRX</span>
+                  <span>Sophos</span>
+                  <span>SonicWall</span>
+                  <span>pfSense</span>
+                  <span>OPNsense</span>
+                </div>
+              </div>
+            </div>
+
+            <nav class="help-contents" aria-label="Help contents">
+              <a href="#helpSections">What each section does</a>
+              <a href="#helpReading">Reading a finding</a>
+              <a href="#helpRelationships" data-roles="admin consultant">The relationship view</a>
+            </nav>
+
+            <section id="helpSections" class="help-section">
+              <h3>What each section does</h3>
+
+              <p class="help-group">Review</p>
+              <dl class="help-list">
+                <dt>Upload</dt>
+                <dd data-roles="admin consultant">
+                  Choose a configuration file, or paste one into the window on the right, then
+                  <strong>Run review</strong>. The window shows the configuration with line numbers;
+                  type a line number into <strong>Find</strong> to jump to it, or any text to search.
+                  The custom checklist and the storage folder are optional.
+                </dd>
+                <dd data-roles="customer">
+                  Choose your firewall configuration file, give the review a name, then
+                  <strong>Run review</strong>. When it finishes, the report buttons become available
+                  &mdash; HTML, Word, PDF, or the action-tracker workbook. Reviews you have already
+                  run are listed beside the form; open one to download its report again.
+                </dd>
+
+                <dt data-roles="admin consultant">Results</dt>
+                <dd data-roles="admin consultant">
+                  Everything the review produced, in seven tabs. The four tiles above it summarise
+                  the result: <strong>Needs action</strong> is critical, high and medium;
+                  <strong>For completeness</strong> is low and informational;
+                  <strong>Verify on device</strong> is what the export could not settle.
+                  <strong>Generate report</strong> sits on the right of this section.
+                </dd>
+
+                <dt data-roles="admin consultant">Network map</dt>
+                <dd data-roles="admin consultant">
+                  A page of its own for the open review: the firewall, its zones and interfaces,
+                  routers, VPN peers and the internet. <strong>Can A reach B?</strong> is answered
+                  on the map, with the packet's path drawn on it. See
+                  <a href="#helpRelationships">the network map and rule review</a> below.
+                </dd>
+
+                <dt data-roles="admin consultant">Rescan</dt>
+                <dd data-roles="admin consultant">
+                  After the client remediates, select the original scan, upload their updated
+                  configuration, and the tool reports which of the original findings are
+                  <strong>resolved</strong> and which are <strong>still present</strong>. It verifies
+                  only findings recorded in the original scan &mdash; anything new in the updated
+                  file is deliberately excluded, so the comparison stays honest. The action tracker
+                  for a rescan marks each observation <strong>Closed</strong>, <strong>WIP</strong>
+                  or <strong>Pending</strong>.
+                </dd>
+
+                <dt data-roles="admin consultant">Stored files</dt>
+                <dd data-roles="admin consultant">
+                  Every configuration you uploaded and every report you generated, plus your review
+                  history. <strong>Load</strong> reopens a past review. Files are private to your
+                  account: nobody else sees them, and you do not see theirs.
+                </dd>
+              </dl>
+
+              <p class="help-group" data-roles="admin consultant">Results tabs</p>
+              <dl class="help-list" data-roles="admin consultant">
+                <dt>Findings</dt>
+                <dd>
+                  One row per condition found, ordered critical to informational. A control that
+                  fires on many rules is <em>one</em> finding with many affected rules, not many
+                  findings. Open a row for its evidence, and click the
+                  <strong>line number</strong> in the proof to open the configuration at that line
+                  with the whole rule highlighted.
+                </dd>
+
+                <dt>Rule review</dt>
+                <dd>
+                  The rule checks a consultant writes up, one button each with its count:
+                  shadowed rules and allow vs block conflicts (each pair explained in plain words,
+                  both rules side by side, and what to do), NAT issues, unused and missing objects
+                  (with where an object is used) and credentials at risk.
+                </dd>
+
+                <dt>Inventory</dt>
+                <dd>
+                  What the parser actually read out of the file &mdash; security policies,
+                  interfaces, zones, address objects, service objects, object groups, NAT policies
+                  and routes, each with a count. It also states the audit scope and which benchmarks
+                  were applied. Check the counts against the device before trusting the findings: if
+                  a category reads zero, the export did not contain it. Exports to CSV.
+                </dd>
+
+                <dt>Coverage</dt>
+                <dd>
+                  How much of the device the export allowed the tool to assess, area by area, with
+                  the <strong>gaps</strong> named. Read this before telling a client they are clean:
+                  a control that could not be checked is not a control that passed. It also carries
+                  the <strong>manual validation instructions</strong> &mdash; for each control the
+                  export could not settle, what to look at on the device and what counts as a pass
+                  or a fail. That is your on-site checklist.
+                </dd>
+
+                <dt>Checklist</dt>
+                <dd>
+                  Your own checks, supplied on the Upload screen, run alongside the built-in ones.
+                  One per line &mdash; <code>contains: logging</code> or <code>not: telnet</code>.
+                </dd>
+
+                <dt>Compliance</dt>
+                <dd>
+                  One row per framework control &mdash; PCI DSS, NIST SP 800-53, CIS Controls and
+                  your internal standard &mdash; showing the requirement, whether it passed, and
+                  which findings support that verdict. The findings themselves stay in one table on
+                  the Findings tab; this is the mapping, not a second copy of them.
+                </dd>
+
+                <dt>Assistant</dt>
+                <dd>
+                  Ask questions about this review in plain language. It explains and summarises the
+                  deterministic result; it never changes it. Also available from the button in the
+                  bottom-right corner.
+                </dd>
+              </dl>
+
+              <p class="help-group" data-roles="admin consultant">Manage and account</p>
+              <p class="help-group" data-roles="customer">Your account</p>
+              <dl class="help-list">
+                <dt data-roles="admin consultant">Administration<br /><span class="help-alias">shown as Clients</span></dt>
+                <dd data-roles="admin">
+                  <strong>Users</strong> &mdash; every account on the system. Roles:
+                  <strong>Admin</strong> sees everything including this page,
+                  <strong>Consultant</strong> runs reviews and manages their own client accounts,
+                  <strong>Customer</strong> uploads a configuration and downloads its report. The
+                  <em>Created by</em> column shows which consultant a client belongs to.
+                  <strong>Knowledge</strong> curates the benchmark and vulnerability sources the
+                  checks draw on; changes need explicit approval before they affect a review.
+                </dd>
+                <dd data-roles="consultant">
+                  Create and manage sign-ins for your clients. A client signs in as a
+                  <strong>Customer</strong>: they upload a configuration and download its report,
+                  and nothing else. You manage only the accounts you created, and their uploads stay
+                  private to them &mdash; you will not see a client's files here, and they will not
+                  see yours.
+                </dd>
+
+                <dt>Profile</dt>
+                <dd>
+                  Your own account: change your display name and your password. Your email address
+                  and role are set by whoever created the account.
+                </dd>
+              </dl>
+            </section>
+
+            <section id="helpReading" class="help-section">
+              <h3>Reading a finding</h3>
+
+              <p class="help-group">Result status</p>
+              <dl class="help-list">
+                <dt>FAIL</dt>
+                <dd>Configuration evidence shows the control is not met. Remediate on the device.</dd>
+                <dt>PASS</dt>
+                <dd>Evidence shows the control is met, or it does not apply. No action.</dd>
+                <dt>MANUAL</dt>
+                <dd>
+                  The export does not contain enough evidence to decide. <strong>Not a pass and not
+                  a fail</strong> &mdash; an assessor verifies it on the device and records what
+                  they found.
+                </dd>
+                <dt>INFO</dt>
+                <dd>An observation recorded for context. No judgement is made.</dd>
+              </dl>
+
+              <p class="help-group" data-roles="admin consultant">The proof line</p>
+              <p class="help-note" data-roles="admin consultant">
+                Where the tool can point at the exact configuration statement that raises a finding,
+                the evidence carries a line number. Click it to open the configuration at that line,
+                with the whole rule banded and the proving line marked. About one finding in five
+                has <em>no</em> line number, and that is deliberate: when the finding is that
+                something is <strong>missing</strong> from the configuration, there is no line to
+                point at.
+              </p>
+            </section>
+
+            <section id="helpRelationships" class="help-section" data-roles="admin consultant">
+              <h3>The network map and rule review</h3>
+              <p class="help-note">
+                Two places, one job each. <strong>Network map</strong> (its own page in the left menu)
+                is for exploring the network; <strong>Rule review</strong> (a tab in Results) is the
+                rule checks you write up. Everything is read from the exported configuration.
+              </p>
+
+              <p class="help-group">Network map</p>
+              <dl class="help-list">
+                <dt>The map</dt>
+                <dd>The firewall, its zones and interfaces, next-hop routers, VPN peers and the internet, each box tagged with what it is (FIREWALL, ZONE, IF, ROUTER, VPN) and the firewall box naming its VDOM or context. A route-based tunnel is one box with its peer beside it. Click a box for its details; drag to pan, Ctrl + scroll to zoom; “Image” saves the map for a report.</dd>
+                <dt>Can A reach B?</dt>
+                <dd>Open “Trace, search &amp; filters”, enter a source, destination and port, and press Trace. The packet’s path is drawn on the map (solid: allowed, dashed red: blocked) and the card beside it shows which rule decides, any NAT, and where it leaves.</dd>
+                <dt>Search and filters</dt>
+                <dd>Find a box by name, switch VDOM or context, hide segment types, and see the zone-to-zone flows that need a look.</dd>
+              </dl>
+
+              <p class="help-group">Rule review</p>
+              <dl class="help-list">
+                <dt>Shadowed rules</dt>
+                <dd>Rules that never match because an earlier rule already takes all their traffic. Each pair is explained: a sentence, the rule checked first, the traffic it takes, the rule it hides, and what to do.</dd>
+                <dt>Allow vs block conflicts</dt>
+                <dd>An earlier rule decides the opposite for the same traffic, fully or partly, so the later rule’s decision does not happen for it.</dd>
+                <dt>NAT issues</dt>
+                <dd>NAT rules with no matching firewall rule, tied to a disabled or block rule, or publishing a server to anyone.</dd>
+                <dt>Unused and missing objects</dt>
+                <dd>Address objects nothing uses, and names rules use that are not defined anywhere. “Where is an object used?” shows the groups and rules behind any object.</dd>
+                <dt>Credentials at risk</dt>
+                <dd>Passwords stored weakly, and logins or SNMP community strings sent across the network in clear text.</dd>
+                <dt>Rule numbers (#14 · ID 21)</dt>
+                <dd>“#14” is the rule’s place in the list: the firewall checks rules from the top and the first match decides. Where the vendor gives rules its own number (FortiGate policy ID, Cisco IOS sequence, ASA line), it is shown beside it, e.g. “ID 21”.</dd>
+              </dl>
+
+              <p class="help-group">Rule order terms</p>
+              <dl class="help-list">
+                <dt>Never used</dt>
+                <dd>An earlier rule takes all of this rule’s traffic, so it has no effect. Delete it, or narrow the earlier rule if its tighter scope was intended.</dd>
+                <dt>Allow vs block</dt>
+                <dd>An earlier rule decides the opposite for some of the same traffic; the earlier rule wins.</dd>
+                <dt>Overlap</dt>
+                <dd>Two rules share some traffic and the earlier one answers for it. Usually normal; worth a look when the rules log or inspect differently.</dd>
+              </dl>
+
+              <p class="help-group">NAT terms</p>
+              <dl class="help-list">
+                <dt>Publishes a server</dt>
+                <dd>Destination NAT: traffic to an outside address is sent on to an inside server.</dd>
+                <dt>Hides inside addresses</dt>
+                <dd>Source NAT: traffic leaving is given another source address.</dd>
+                <dt>No matching rule found</dt>
+                <dd>No firewall rule in the export matches the translation. If none does on the device either, it never applies. Check its hit count, then clean it up.</dd>
+                <dt>No issue / Issue</dt>
+                <dd>Each NAT row ends with a verdict. Hiding inside addresses is normal. A published server is flagged when any source can reach it, or on every port. A NAT tied to a disabled or blocking rule never applies.</dd>
+              </dl>
+
+              <p class="help-group">Trace answers</p>
+              <dl class="help-list">
+                <dt>Allowed / Denied</dt>
+                <dd>The first rule that matches for certain decides.</dd>
+                <dt>Depends</dt>
+                <dd>Nothing matches for certain: a rule applies only to signed-in users, applications or a schedule, or names a domain name or an object the export does not define. The answer lists them under “Also check”.</dd>
+                <dt>No rule matches</dt>
+                <dd>The packet falls to the firewall’s default action, normally drop.</dd>
+              </dl>
+            </section>
+          </section>
+
+          <!--
+            Everything that administers the tool, in one place. Users and
+            Knowledge were two top-level tabs doing the same job, on a strip that
+            had grown to eight items for an administrator.
+          -->
+          <section id="adminWorkspacePanel" class="knowledge-panel workspace-tab-panel hidden">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Administration</p>
+                <h2 id="adminPanelTitle">Users and knowledge</h2>
+              </div>
+            </div>
+
+            <div class="tab-bar" role="tablist" aria-label="Administration sections">
+              <button id="usersAdminButton" class="tab-button active" type="button" data-admin-tab="users">
+                Users
+              </button>
+              <button id="knowledgeAdminButton" class="tab-button" type="button" data-admin-tab="knowledge" data-roles="admin">
+                Knowledge
+              </button>
+            </div>
+
+            <section id="usersWorkspacePanel" class="admin-tab-panel hidden">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Access</p>
+                  <h2>User management</h2>
+                </div>
+              </div>
+
+              <p class="panel-hint" data-roles="admin">
+                A role decides what a person sees. <strong>Admin</strong> has every tab and this page.
+                <strong>Consultant</strong> runs reviews and works the results, without knowledge
+                administration. <strong>Customer</strong> uploads a configuration and downloads its
+                report. Reviews and stored files are private to the account that created them.
+              </p>
+              <p class="panel-hint" data-roles="consultant">
+                Accounts you create for your clients. A client signs in as a
+                <strong>Customer</strong>: they upload a configuration and download its report, and
+                nothing else. Their reviews and files are private to them &mdash; you will not see a
+                client's uploads here, and they will not see yours. You manage only the accounts you
+                created.
+              </p>
+
+              <form id="userCreateForm" class="user-create-form">
+                <label>
+                  Email
+                  <input id="newUserEmail" type="email" placeholder="person@example.com" required />
+                </label>
+                <label>
+                  Name
+                  <input id="newUserName" type="text" placeholder="Optional" />
+                </label>
+                <label>
+                  Client company
+                  <input id="newUserOrganisation" type="text" list="clientOptions" placeholder="For customers: their company" />
+                </label>
+                <label>
+                  Role
+                  <select id="newUserRole">
+                    <option value="consultant" data-roles="admin">Consultant</option>
+                    <option value="customer">Customer</option>
+                    <option value="admin" data-roles="admin">Admin</option>
+                  </select>
+                </label>
+                <label>
+                  Password
+                  <input id="newUserPassword" type="password" placeholder="At least 8 characters" required />
+                </label>
+                <button class="primary-action" type="submit">Add user</button>
+              </form>
+
+              <p id="userStatus" class="status-text" role="status"></p>
+
+              <div class="table-scroll">
+                <table class="data-table" id="usersTable">
+                  <thead>
+                    <tr>
+                      <th>Email</th>
+                      <th>Name</th>
+                      <th>Client</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="usersTableBody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section id="knowledgeWorkspacePanel" class="admin-tab-panel hidden" data-roles="admin">
+              <div class="panel-heading knowledge-heading">
+                <div>
+                  <p class="eyebrow">Administrator area · AKIE</p>
+                  <h2>Knowledge Intelligence</h2>
+                  <p class="muted-text">Manage approved benchmark and vulnerability knowledge. Changes require explicit approval before they affect deterministic reviews.</p>
+                </div>
+                <div class="topbar-actions">
+                  <button id="scanKnowledgeButton" class="secondary-action" type="button">
+                    Scan sources
+                  </button>
+                  <button id="scanMarketplaceButton" class="secondary-action" type="button">
+                    Download benchmarks
+                  </button>
+                  <button id="scanVulnerabilityMarketplaceButton" class="secondary-action" type="button">
+                    Download CVEs
+                  </button>
+                </div>
+              </div>
+
+              <p id="knowledgeEngineSummary" class="status-text"></p>
+              <div class="knowledge-grid">
+                <section>
+                  <h3>AKIE source status</h3>
+                  <div id="knowledgeSourcesList" class="compact-list"></div>
+                </section>
+                <section>
+                  <h3>Detected changes</h3>
+                  <div id="knowledgeUpdatesList" class="compact-list"></div>
+                </section>
+                <section>
+                  <h3>Benchmark marketplace</h3>
+                  <div id="benchmarkMarketplaceList" class="compact-list"></div>
+                </section>
+                <section>
+                  <h3>Vulnerability marketplace</h3>
+                  <div id="vulnerabilityMarketplaceList" class="compact-list"></div>
+                </section>
+              </div>
+              <p id="knowledgeStatus" class="status-text"></p>
+            </section>
+          </section>
+        </div>
+
+      <aside id="floatingAssistant" class="floating-assistant" aria-label="AI Assistant" data-roles="admin consultant">
+        <!-- Drag to move; click to open. Ctrl + / from anywhere. -->
+        <button id="floatingAssistantLauncher" class="floating-assistant-launcher" type="button" aria-expanded="false" aria-controls="floatingAssistantWindow" title="AI Security Assistant (Ctrl + /) — drag to move" aria-label="AI Security Assistant">
+          <span class="assistant-launcher-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z"/></svg>
+          </span>
+          <span class="assistant-launcher-copy"><strong>Ask FICORE AI</strong><small>about this review</small></span>
+        </button>
+        <section id="floatingAssistantWindow" class="floating-assistant-window hidden" role="dialog" aria-label="FICORE AI Assistant">
+          <header class="floating-assistant-header" title="Drag to move · double-click to reset position">
+            <span class="assistant-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z"/></svg>
+            </span>
+            <div class="assistant-title"><strong>FICORE AI Assistant</strong><small><span id="floatingAssistantHealth" class="assistant-health-dot checking"></span><span id="floatingAssistantHealthText">Checking AI...</span></small></div>
+            <div class="floating-assistant-window-actions">
+              <button id="dockFloatingAssistant" class="assistant-icon-button" type="button" aria-label="Dock to the side" title="Dock to the side / float">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+              </button>
+              <button id="expandFloatingAssistant" class="assistant-icon-button" type="button" aria-label="Expand Assistant" title="Expand or restore">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+              </button>
+              <button id="clearFloatingAssistantButton" class="assistant-icon-button" type="button" aria-label="New conversation" title="New conversation">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              </button>
+              <button id="closeFloatingAssistant" class="assistant-icon-button" type="button" aria-label="Close Assistant" title="Close (Esc)">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </div>
+          </header>
+          <div id="assistantContext" class="assistant-context" aria-live="polite"></div>
+          <div id="floatingAssistantMessages" class="floating-assistant-messages" aria-live="polite"></div>
+          <div id="assistantPrompts" class="floating-assistant-prompts" aria-label="Suggested questions"></div>
+          <p id="floatingAssistantStatus" class="floating-assistant-status"></p>
+          <div class="floating-assistant-composer">
+            <textarea id="floatingAssistantQuestion" rows="1" placeholder="Ask about rules, findings, exposure…" aria-label="Question"></textarea>
+            <button id="askFloatingAssistantButton" class="primary-action assistant-send" type="button" aria-label="Send" title="Send (Enter)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
+          </div>
+          <p class="assistant-footnote">Findings come from FICORE's deterministic engine; the AI only explains them. Names and IPs are masked before any AI call.</p>
+        </section>
+      </aside>
+      </section>
+
+
+    </main>
+
+    <!-- A finding opens here, over the list, with its own scroll: the list keeps
+     its place, and the page no longer grows by a card per finding. -->
+    <div id="findingPanelBackdrop" class="finding-panel-backdrop hidden"></div>
+    <aside id="findingPanel" class="finding-panel hidden" role="dialog" aria-modal="true" aria-labelledby="findingPanelTitle"></aside>
+    <script src="/static/app.js?v=20260929-netmapfocus5" defer></script>
+    <script src="/static/rulereview.js?v=20260926-review" defer></script>
+    <script src="/static/scanconsole.js?v=20260927-ficore" defer></script>
+  </body>
+</html>

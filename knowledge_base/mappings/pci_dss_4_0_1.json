@@ -1,0 +1,15 @@
+{
+  "standard": "PCI DSS",
+  "version": "4.0.1",
+  "source_status": "official document/manual import required",
+  "mappings": [
+    {"rule_id": "FRR-KB-MGMT-001", "control": "2.2.4", "description": "Only necessary services are enabled."},
+    {"rule_id": "FRR-KB-MGMT-002", "control": "2.2.7", "description": "Non-console administrative access is encrypted."},
+    {"rule_id": "FRR-KB-MGMT-003", "control": "2.2.6", "description": "Insecure services are secured or removed."},
+    {"rule_id": "FRR-KB-AUTH-001", "control": "2.2.2", "description": "Vendor default accounts and passwords are changed."},
+    {"rule_id": "FRR-KB-LOG-001", "control": "10.2.1", "description": "Audit logs are enabled for security events."},
+    {"rule_id": "FRR-KB-TLS-001", "control": "4.2.1", "description": "Strong cryptography protects transmissions."},
+    {"rule_id": "FRR-KB-POLICY-001", "control": "1.2.1", "description": "Network security controls restrict traffic to what is necessary."},
+    {"rule_id": "FRR-KB-MGMT-005", "control": "1.2.6", "description": "Management access is restricted to authorized sources."}
+  ]
+}

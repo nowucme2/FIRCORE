@@ -1,0 +1,15 @@
+{
+  "standard": "CIS Controls",
+  "version": "v8",
+  "source_status": "free controls; CIS Benchmarks may require accepted terms/licensed access",
+  "mappings": [
+    {"rule_id": "FRR-KB-MGMT-001", "control": "12.8", "description": "Manage network infrastructure securely."},
+    {"rule_id": "FRR-KB-MGMT-002", "control": "12.8", "description": "Manage network infrastructure securely."},
+    {"rule_id": "FRR-KB-MGMT-003", "control": "12.8", "description": "Manage network infrastructure securely."},
+    {"rule_id": "FRR-KB-AUTH-001", "control": "5.2", "description": "Use unique passwords."},
+    {"rule_id": "FRR-KB-LOG-001", "control": "8.2", "description": "Collect audit logs."},
+    {"rule_id": "FRR-KB-NTP-001", "control": "8.4", "description": "Standardize time synchronization."},
+    {"rule_id": "FRR-KB-SVC-001", "control": "4.8", "description": "Uninstall or disable unnecessary services."},
+    {"rule_id": "FRR-KB-MGMT-005", "control": "12.2", "description": "Establish and maintain secure network architecture."}
+  ]
+}
