@@ -205,7 +205,9 @@ def category_match(policy: SecurityPolicy, category: ServiceCategory) -> _Match 
         unique = sorted(set(named))
         shown = ", ".join(unique[:8])
         extra = f" and {len(unique) - 8} more" if len(unique) > 8 else ""
-        return _Match(f"Permits {category.label}: {shown}{extra}", items=tuple(unique))
+        # The port is what the export states; the protocol on it is inferred
+        # from the port's registered use, so the sentence says the port.
+        return _Match(f"Opens the standard port of {category.label}: {shown}{extra}", items=tuple(unique))
     if unrestricted:
         return _Match(
             f"Service is unrestricted, so {category.label} are permitted by implication",

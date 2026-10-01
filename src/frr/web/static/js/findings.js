@@ -675,9 +675,32 @@ function renderEvidenceList(finding) {
       // A missing setting has no line of its own: the line shown is the block
       // it belongs in, so it is labelled as where to add it, not as proof.
       const label = item.proof_status === "insertion_point" ? "Add it here" : "Config proof";
-      return `${normalized}<br><strong>${label}${line}:</strong> <code>${escapeHtml(item.raw_snippet)}</code><div class="snippet-slot"></div>`;
+      return `${normalized}<br><strong>${label}${line}:</strong> <code>${escapeHtml(item.raw_snippet)}</code><div class="snippet-slot"></div>${proofChain(item)}`;
     })
   );
+}
+
+/**
+ * How the rule's service reaches the port the finding is about: the group's
+ * member line, then the object's port line. The rule line alone names a group
+ * (`set service "MV-SIPN-Swift"`) and does not show tcp/80.
+ */
+function proofChain(item) {
+  const steps = item.proof_chain || [];
+  if (!steps.length) return "";
+  const rows = steps.map((step) => {
+    // The object's own lines; a block header can sit far above them.
+    const numbers = (step.excerpt || [])
+      .filter((line) => line.number && line.role !== "header" && line.role !== "gap")
+      .map((line) => line.number);
+    const start = numbers.length ? Math.min(...numbers) : "";
+    const end = numbers.length ? Math.max(...numbers) : "";
+    if (!step.line_number) {
+      return `<li><span class="proof-tag">Vendor predefined</span> <code>${escapeHtml(step.snippet)}</code> <span class="muted-text">— ${escapeHtml(step.note)}</span></li>`;
+    }
+    return `<li><button type="button" class="proof-jump inline-proof" data-inline-line="${escapeAttribute(step.line_number)}" data-inline-start="${escapeAttribute(start)}" data-inline-end="${escapeAttribute(end)}" title="Show the configuration here">line ${escapeHtml(step.line_number)}</button> <code>${escapeHtml(step.snippet)}</code> <span class="muted-text">— ${escapeHtml(step.note)}</span><div class="snippet-slot"></div></li>`;
+  });
+  return `<div class="proof-chain"><strong>How the rule reaches the port:</strong><ol>${rows.join("")}</ol></div>`;
 }
 
 function renderManualTask(entry) {

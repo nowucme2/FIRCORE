@@ -71,7 +71,7 @@ def service_statements(service: str) -> list[str]:
     return _SERVICE_STATEMENTS.get(key, [key, "set allowaccess"])
 
 
-def describe_policy(policy, limit: int = 3) -> str:
+def describe_policy(policy, limit: int = 3, first_services: list[str] | None = None) -> str:
     """A rule in one readable line, for the evidence column.
 
     Evidence used to carry ``policy.raw`` -- the whole rule block joined with
@@ -130,8 +130,17 @@ def describe_policy(policy, limit: int = 3) -> str:
     return (
         f'Rule "{policy.name}"{sequence}{state}{where} {verb} '
         f"{summarize(policy.sources, addresses=True)} to "
-        f"{summarize(policy.destinations, addresses=True)} on {summarize(policy.services)}{who}"
+        f"{summarize(policy.destinations, addresses=True)} on {summarize(_first(policy.services, first_services))}{who}"
     )
+
+
+def _first(values: list[str], first: list[str] | None) -> list[str]:
+    """``values`` with ``first`` moved to the front: the port a finding is about
+    must not be folded into "and 2 more"."""
+    if not first:
+        return values
+    wanted = [value for value in values if value in first]
+    return wanted + [value for value in values if value not in first]
 
 
 #: Every concrete check, in the order its module defines it. A class registers

@@ -1,6 +1,6 @@
 # FICORE — Firewall Configuration Review Engine
 
-Runtime distribution: the application only. Built from source commit `6c70a23`.
+Runtime distribution: the application only. Built from source commit `7f7ca19`.
 
 FICORE reads a firewall configuration export, runs deterministic security checks against it,
 and produces HTML, PDF and Word reports in which every finding quotes the configuration line

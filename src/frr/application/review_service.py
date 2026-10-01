@@ -12,6 +12,7 @@ from frr.application.entities import context_word, device_kind
 from frr.application.flow_assessment import FlowAssessmentBuilder
 from frr.application.manual_validation import ManualValidationTaskBuilder
 from frr.application.object_expansion import ObjectExpansionEngine
+from frr.application.object_proof import ObjectDefinitionIndex, build_chain, predefined_note
 from frr.application.observation import ObservationBuilder
 from frr.application.policy_conflict_engine import PolicyConflictEngine
 from frr.application.proof_excerpt import ExcerptBuilder, attach_excerpts
@@ -34,12 +35,25 @@ from frr.domain.findings import (
     ExplainedFinding,
     Finding,
     KnowledgeVersions,
+    ProofStep,
     RelationshipSummary,
     ReviewResult,
 )
 from frr.domain.severity import severity_rank
 from frr.infrastructure.parsers.registry import ParserRegistry
 from frr.infrastructure.parsers.sonicwall.exp_config import looks_like_exp
+
+_RULE_NAME_TOKENS = re.compile(r'"([^"]+)"|<member>([^<]+)</member>|\bobject(?:-group)?\s+(\S+)')
+
+
+def _rule_object_names(raw: str) -> list[str]:
+    """Object names a rule's own text writes: quoted (FortiOS), ``<member>`` (XML), ``object-group X`` (Cisco)."""
+    names = []
+    for match in _RULE_NAME_TOKENS.finditer(raw):
+        name = next(group for group in match.groups() if group)
+        if name not in names:
+            names.append(name)
+    return names
 
 
 class RawConfigIndex:
@@ -1106,9 +1120,18 @@ class ReviewService:
             for context in contexts
             for policy in context.security_policies
         }
+        owners = {policy.id: context for context in contexts for policy in context.security_policies}
         versions = self._software_versions(config_text, contexts)
+        objects: ObjectDefinitionIndex | None = None
+        excerpts: ExcerptBuilder | None = None
         for finding in findings:
             for evidence in finding.evidence:
+                if evidence.matched_values and evidence.location in policies and not evidence.proof_chain:
+                    objects = objects or ObjectDefinitionIndex(config_text)
+                    excerpts = excerpts or ExcerptBuilder(config_text)
+                    self._attach_object_chain(
+                        evidence, policies[evidence.location], owners[evidence.location], objects, excerpts, finding.context_name
+                    )
                 if evidence.raw_snippet:
                     continue
                 if evidence.location == "software_version" and self._prove_version(finding, evidence, versions):
@@ -1124,6 +1147,61 @@ class ReviewService:
                 }
                 for side in (relation.earlier, relation.later):
                     side.start_line, side.end_line = spans.get(side.policy_id, (None, None))
+
+    #: Matched values whose object path is followed, per evidence row.
+    CHAIN_VALUES = 3
+
+    def _attach_object_chain(
+        self,
+        evidence: Evidence,
+        policy,
+        context: CommonFirewallModel,
+        objects: "ObjectDefinitionIndex",
+        excerpts: "ExcerptBuilder",
+        scope: str | None,
+    ) -> None:
+        """Quote, link by link, how the rule's service reaches each matched port.
+
+        The rule line shows ``set service "MV-SIPN-Swift"``; the group's member
+        line and the member's ``set tcp-portrange 49171 80`` are what show
+        tcp/80 -- the part a client otherwise has to take on trust.
+        """
+        engine = self.object_expansion_engine
+        expanded = list(engine.expand_policy(context, policy).services)
+        # A parser may resolve a service to its port while reading the rule
+        # (FortiOS `RDP` -> `tcp/3389`), leaving no object on the path. The
+        # names the rule itself writes are then expanded one by one to find
+        # the object that states the port.
+        for name in _rule_object_names(policy.raw or ""):
+            expanded.extend(engine._expand(context, [name], "service", []))
+        wanted = {value.lower() for value in evidence.matched_values[: self.CHAIN_VALUES]}
+        seen: set[int] = set()
+        for item in sorted(expanded, key=lambda value: -len(value.provenance)):
+            if item.value.lower() not in wanted:
+                continue
+            steps = build_chain(objects, list(item.provenance), item.value, scope)
+            if not steps or " opens " not in steps[-1].note:
+                continue
+            wanted.discard(item.value.lower())
+            for step in steps:
+                if step.line_number in seen:
+                    continue
+                seen.add(step.line_number)
+                evidence.proof_chain.append(
+                    ProofStep(
+                        line_number=step.line_number,
+                        snippet=step.text,
+                        note=step.note,
+                        excerpt=excerpts.window(step.line_number, step.start, step.end),
+                    )
+                )
+        # A vendor's predefined service is defined in the firmware, not the
+        # export; the rule line names it and this states what it opens.
+        vendor = str(getattr(context.vendor, "value", context.vendor))
+        for value in sorted(wanted):
+            note = predefined_note(vendor, value)
+            if note:
+                evidence.proof_chain.append(ProofStep(line_number=0, snippet=value, note=note))
 
     @staticmethod
     def _software_versions(

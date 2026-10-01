@@ -104,6 +104,7 @@
                           background: #f7f9fc; color: #1e3a8a; cursor: pointer; }
     .bulk-toggle button:hover { background: #eef2f7; }
     @media print { .bulk-toggle { display: none; } }
+    .poc-step { margin-top: 8px; font-style: italic; }
     .proof-tag { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 10px; background: #eef2f7;
                  color: #475569; font-size: 11px; }
     .poc-note { font-size: 12px; color: #5f6b7a; margin: -6px 0 12px; }
@@ -171,6 +172,13 @@
           {% if poc.lines %}{% for row in poc.lines %}<tr class="poc-{{ row.role }}"><td class="ln">{% if row.number %}{{ row.number }}{% else %}&#8943;{% endif %}</td><td class="tx">{% if row.role != "gap" %}{{ row.text }}{% endif %}{% if row.role == "proof" %}   <span class="poc-mark">&#9664; finding</span>{% endif %}</td></tr>
           {% endfor %}{% else %}<tr class="poc-proof"><td class="ln">{{ poc.line or "&mdash;" | safe }}</td><td class="tx">{{ poc.snippet }}   <span class="poc-mark">&#9664; finding</span></td></tr>{% endif %}
         </table></div>
+        {% for step in poc.chain if step.line %}
+        <figcaption class="poc-step">&rarr; Line {{ step.line }}: {{ step.note }}</figcaption>
+        <div class="poc-code"><table>
+          {% for row in step.lines %}<tr class="poc-{{ row.role }}"><td class="ln">{% if row.number %}{{ row.number }}{% else %}&#8943;{% endif %}</td><td class="tx">{% if row.role != "gap" %}{{ row.text }}{% endif %}{% if row.role == "proof" %}   <span class="poc-mark">&#9664; {{ step.note }}</span>{% endif %}</td></tr>
+          {% endfor %}
+        </table></div>
+        {% endfor %}
       </figure>
       {% if not poc.lines and poc.context %}<p class="poc-note">Read from {{ poc.context }}.</p>{% endif %}
       {% endfor %}
@@ -212,6 +220,7 @@
                 {{ item.detail }}
                 {% if item.raw_snippet %}<br><strong>{% if item.proof_status == "insertion_point" %}Add it here{% else %}Config proof{% endif %}{% if item.raw_line_number %}, line {{ item.raw_line_number }}{% endif %}:</strong>
                   <code>{{ item.raw_snippet }}</code>{% if item.raw_context %}<br><span class="small">declared under <code>{{ item.raw_context }}</code></span>{% endif %}
+                  {% for step in item.proof_chain %}<br><span class="small">&rarr; {% if step.line_number %}line {{ step.line_number }}: <code>{{ step.snippet }}</code> ({{ step.note }}){% else %}vendor predefined: {{ step.note }}{% endif %}</span>{% endfor %}
                 {% elif item.proof_status == "absent_from_export" %}<br><span class="proof-tag">Not configured in the export</span>
                 {% elif item.proof_status == "derived" %}<br><span class="proof-tag">Computed across several statements</span>
                 {% endif %}

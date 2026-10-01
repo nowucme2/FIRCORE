@@ -1,6 +1,7 @@
 """How broad an allow rule is: source, destination, service, port ranges, protocols, notable service categories."""
 
 import re
+from types import SimpleNamespace
 
 from frr.application.checks.base import (
     DeterministicCheck,
@@ -103,8 +104,10 @@ class WidePortRangeCheck(DeterministicCheck):
                     evidence=[
                         Evidence(
                             location=policy.id,
-                            detail=f"Opens {shown} ({total:,} ports).{included} {describe_policy(policy)}",
+                            detail=f"Opens {shown} ({total:,} ports).{included} "
+                            f"{describe_policy(policy, first_services=[raw for raw, *_ in spans])}",
                             config_anchor=["set service", "service ", *service_value_anchors(policy.services)],
+                            matched_values=list(dict.fromkeys(raw for raw, *_ in spans)),
                         )
                     ],
                     title_values={"policy_name": policy.name},
@@ -340,13 +343,21 @@ class _ServiceCategoryPolicyCheck(DeterministicCheck):
             # once per category turned one condition into four findings.
             if match is None or match.basis != "explicit":
                 continue
+            # Which of the rule's resolved values raised it, so the proof can
+            # follow that value through its objects to the line opening it.
+            matched = [
+                value for value in policy.services
+                if (one := category_match(SimpleNamespace(services=[value]), self.category))
+                and one.basis == "explicit"
+            ]
             findings.append(
                 self.finding(
                     finding_id=f"{self.id}:{policy.id}",
                     evidence=[
                         Evidence(
                             location=policy.id,
-                            detail=f"{match.detail}. {describe_policy(policy)}",
+                            detail=f"{match.detail}. {describe_policy(policy, first_services=matched)}",
+                            matched_values=matched,
                             # The rule's service setting is what raises this,
                             # so it is the proof -- not the line that names the
                             # rule.  The checks run on the expanded model,

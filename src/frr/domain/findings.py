@@ -23,6 +23,20 @@ class ExcerptLine(BaseModel):
     role: str = "context"
 
 
+class ProofStep(BaseModel):
+    """One link from a rule's own reference to the line that opens a port.
+
+    ``set service "MV-SIPN-Swift"`` proves the rule uses a group, not that the
+    group opens tcp/80; the steps after it -- the group's member line, the
+    member's port line -- are what show it.
+    """
+
+    line_number: int
+    snippet: str
+    note: str
+    excerpt: list[ExcerptLine] = Field(default_factory=list)
+
+
 class Evidence(BaseModel):
     location: str
     detail: str
@@ -59,6 +73,11 @@ class Evidence(BaseModel):
     #: lines of context, the rule block where the finding is about a rule --
     #: cut at review time so a report can show the proof as it sits in the file.
     raw_excerpt: list[ExcerptLine] = Field(default_factory=list)
+    #: The rule's resolved values that raised the finding (``tcp/80``), set by a
+    #: check whose condition is a port, so the proof can follow the objects to it.
+    matched_values: list[str] = Field(default_factory=list)
+    #: From the rule's own reference to the line stating each matched port.
+    proof_chain: list[ProofStep] = Field(default_factory=list)
 
 
 class RuleSide(BaseModel):

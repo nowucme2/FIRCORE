@@ -590,7 +590,12 @@ class ReportGenerator:
             line_ref = f", line {evidence.raw_line_number}" if evidence.raw_line_number else ""
             context = f" (under {evidence.raw_context})" if evidence.raw_context else ""
             label = "Add it here" if evidence.proof_status == "insertion_point" else "Config proof"
-            return f"{label}{line_ref}: {evidence.raw_snippet}{context}"
+            chain = "".join(
+                f"\n  \u2192 line {step.line_number}: {step.snippet} ({step.note})" if step.line_number
+                else f"\n  \u2192 vendor predefined: {step.note}"
+                for step in evidence.proof_chain
+            )
+            return f"{label}{line_ref}: {evidence.raw_snippet}{context}{chain}"
         if evidence.proof_status == "absent_from_export":
             return "Not configured in the export."
         if evidence.proof_status == "derived":
@@ -641,6 +646,14 @@ class ReportGenerator:
                 width_px = int.from_bytes(image[16:20], "big")
                 width = min(Mm(165), Inches(width_px / 2 / 96))
                 document.add_picture(BytesIO(image), width=width)
+                for step in [step for step in poc.get("chain", []) if step["line"]]:
+                    caption = document.add_paragraph()
+                    step_run = caption.add_run(self._docx_text(f"\u2192 Line {step['line']}: {step['note']}"))
+                    step_run.italic = True
+                    step_run.font.size = Pt(9)
+                    step_image = render_excerpt(step["lines"], step["snippet"], step["line"])
+                    step_px = int.from_bytes(step_image[16:20], "big")
+                    document.add_picture(BytesIO(step_image), width=min(Mm(165), Inches(step_px / 2 / 96)))
                 if not poc["lines"] and poc["context"]:
                     note = document.add_paragraph(self._docx_text(f"Read from {poc['context']}."))
                     note.runs[0].font.size = Pt(8.5)
@@ -1649,6 +1662,12 @@ class ReportGenerator:
                         "lines": evidence.raw_excerpt,
                         "first": min(numbers) if numbers else None,
                         "last": max(numbers) if numbers else None,
+                        # How the rule's object reaches the port: each link as
+                        # its own excerpt, so the figure shows tcp/80 itself.
+                        "chain": [
+                            {"line": step.line_number, "snippet": step.snippet, "note": step.note, "lines": step.excerpt}
+                            for step in evidence.proof_chain
+                        ],
                     }
                 )
         return chosen
