@@ -95,6 +95,13 @@ from frr.application.checks.objects import (  # noqa: F401
     UnusedAddressObjectCheck,
     _ObjectReferenceCheck,
 )
+from frr.application.checks.procedural import (  # noqa: F401
+    EmergencyAccountCheck,
+    FirmwareIntegrityCheck,
+    RulebaseReviewEvidenceCheck,
+    SegmentationTestCheck,
+    SshHostKeyCheck,
+)
 from frr.application.checks.rule_logging import (  # noqa: F401
     _LOGGING_EVIDENCE_LIMIT,
     DenyRuleMissingLoggingCheck,

@@ -1317,6 +1317,64 @@ _PLAYBOOKS: dict[str, Playbook] = {
         verify=_RESCAN,
         caution="An application deliberately run on a non-standard port needs that port listed explicitly.",
     ),
+    # Tier 3 (2026-10-01): evidence the export cannot hold. The assessor task
+    # (manual_validation.py) carries the device commands and pass criteria.
+    "FRR-REVIEW-001": Playbook(
+        action="Show that this rule set was reviewed in the last six months.",
+        risk="Unreviewed rules accumulate: temporary access becomes permanent and over-broad access goes unnoticed.",
+        steps=(
+            "Collect the last review record: date, reviewer, approver, rules examined and changes raised.",
+            "If it is older than six months, review the rule set now, starting with the findings in this report, and record the outcome.",
+        ),
+        where="rules",
+        verify="Attach the review record to the Action tracker item and mark it verified.",
+        caution="",
+    ),
+    "FRR-FIRMWARE-001": Playbook(
+        action="Confirm the running image is the genuine vendor build.",
+        risk="A tampered image can hide a backdoor that no configuration review will find.",
+        steps=(
+            "Run the image verification command from the assessor task and record the hash.",
+            "Compare it with the checksum the vendor publishes for that build; investigate any mismatch before anything else.",
+        ),
+        where="firmware",
+        verify="Attach the command output and the vendor checksum to the Action tracker item.",
+        caution="A mismatch is an incident, not a configuration change: preserve the device state before reimaging.",
+    ),
+    "FRR-ADMIN-006": Playbook(
+        action="Keep one controlled emergency account and remove routine local logins.",
+        risk="Local accounts bypass central authentication and its logging; shared ones survive staff changes.",
+        steps=(
+            "Name the emergency account and put its password in the vault with access logged.",
+            "Alert on every login by that account and rotate its password after each use.",
+            "Remove or justify every other local administrator ({admin_settings_where}).",
+        ),
+        where="admin_settings",
+        verify="Attach the procedure and the alert rule; then " + _RESCAN,
+        caution="Test the central login path before removing local accounts, or administrators can be locked out.",
+    ),
+    "FRR-MGMT-012": Playbook(
+        action="Confirm the SSH host key is at least 2048-bit RSA, ECDSA or Ed25519.",
+        risk="A short host key lets an attacker on the management path impersonate the firewall and capture administrator logins.",
+        steps=(
+            "Read the host key size with the command in the assessor task.",
+            "If it is RSA below 2048 bits, generate a new key (3072-bit RSA or ECDSA) and update administrators' known-hosts entries.",
+        ),
+        where="admin_settings",
+        verify="The key-size output is attached to the Action tracker item.",
+        caution="A new host key changes the fingerprint administrators see; announce it so the warning is not mistaken for an attack.",
+    ),
+    "FRR-SCOPE-002": Playbook(
+        action="Prove the cardholder-data segments are isolated with a segmentation test.",
+        risk="If segmentation fails, every connected system is in PCI scope and the cardholder data is reachable from it.",
+        steps=(
+            "Collect the latest segmentation penetration test and check it covers the segments named in the evidence.",
+            "If it is older than 12 months (6 for service providers), predates a significant change, or misses these segments, commission a new one.",
+        ),
+        where="rules",
+        verify="Attach the test report and the closure of its findings to the Action tracker item.",
+        caution="",
+    ),
     "FRR-DOS-001": Playbook(
         action="Put DoS / flood protection on the internet-facing interface or zone.",
         risk="Floods and scans reach the session table unrestricted; one flood can take down every service on the device.",

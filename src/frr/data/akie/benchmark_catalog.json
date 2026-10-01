@@ -3509,6 +3509,221 @@
               "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
             }
           ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-REVIEW-001",
+          "title": "Rule review evidence required",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "The configuration cannot show that the firewall rules were reviewed in the last six months.",
+          "impact": "Rules that nobody reviews accumulate: temporary access becomes permanent, owners leave, and the rule set drifts from what the business needs, which is how most over-broad access is found in audits.",
+          "recommendation": "Produce the record of the last rule-set review (date, reviewer, rules examined, changes raised). If none exists in the last six months, schedule one and record its outcome.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.7",
+              "description": "Configurations of network security controls are reviewed at least once every six months."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-3",
+              "description": "Configuration change control."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "PCI DSS v4.0.1",
+              "source": "PCI SSC",
+              "url": "https://www.pcisecuritystandards.org/document_library/"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "assessment": "manual_validation"
+        },
+        {
+          "enabled": true,
+          "id": "FRR-FIRMWARE-001",
+          "title": "Firmware image integrity not verified",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The configuration cannot show that the running firmware image is the genuine vendor image.",
+          "impact": "A modified or counterfeit image can carry a persistent backdoor that no configuration review will see; several firewall campaigns have implanted exactly that.",
+          "recommendation": "Verify the image hash on the device against the vendor's published value, confirm image signature checking is on, and record the result.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SI-7",
+              "description": "Software, firmware and information integrity."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "6.3.2",
+              "description": "An inventory of custom and third-party software is maintained."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "2.2",
+              "description": "Ensure authorized software is currently supported."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "assessment": "manual_validation"
+        },
+        {
+          "enabled": true,
+          "id": "FRR-ADMIN-006",
+          "title": "Emergency account control to be confirmed",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "The configuration lists local accounts but cannot show which is the emergency (break-glass) account or how it is controlled.",
+          "impact": "Local accounts bypass central authentication and its logging. Without one sealed, monitored emergency account, local logins are a shared back door that survives staff changes.",
+          "recommendation": "Keep exactly one local emergency account with a vaulted password, alert on every use, rotate the password after use, and remove other local administrators.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.2.2",
+              "description": "Group, shared or generic accounts are used only when necessary on an exception basis."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-2",
+              "description": "Account management."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "5.4",
+              "description": "Restrict administrator privileges to dedicated administrator accounts."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "assessment": "manual_validation"
+        },
+        {
+          "enabled": true,
+          "id": "FRR-MGMT-012",
+          "title": "SSH host key strength to be confirmed",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The SSH host key is generated on the device and is not in the configuration export.",
+          "impact": "An RSA host key below 2048 bits can be factored or impersonated, letting an attacker in the management path intercept administrator sessions.",
+          "recommendation": "Check the host key on the device; regenerate it as RSA 2048 bits or more (or ECDSA / Ed25519) if smaller.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-13",
+              "description": "Cryptographic protection."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "4.2.1",
+              "description": "Strong cryptography protects data during transmission."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "DISA Firewall Security Requirements Guide",
+              "source": "DISA",
+              "url": "https://stigviewer.com/stigs/firewall_security_requirements_guide"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "assessment": "manual_validation"
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SCOPE-002",
+          "title": "Cardholder-data segmentation test required",
+          "severity": "high",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "Segments named for cardholder data exist, and only a penetration test can show they are isolated.",
+          "impact": "If segmentation fails, every system that can reach the cardholder data environment is in PCI scope and exposed to the same attacks; rules that look restrictive can still be bypassed by routing, NAT or a forgotten path.",
+          "recommendation": "Provide the latest segmentation penetration test (every 12 months; every 6 months for service providers) covering these segments, or schedule one.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "11.4.5",
+              "description": "Segmentation controls are verified by penetration testing at least every 12 months and after changes."
+            },
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the CDE is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CA-8",
+              "description": "Penetration testing."
+            }
+          ],
+          "references": [
+            {
+              "title": "PCI DSS v4.0.1",
+              "source": "PCI SSC",
+              "url": "https://www.pcisecuritystandards.org/document_library/"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ],
+          "assessment": "manual_validation"
         }
       ]
     },

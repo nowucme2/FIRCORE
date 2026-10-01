@@ -90,6 +90,12 @@ _SUBJECT_BY_PREFIX = {
     "FRR-POLICY-028": "web-app-control",
     "FRR-POLICY-029": "app-any",
     "FRR-POLICY-030": "app-default",
+    # Tier 3 manual items: the commands that settle them are in the assessor
+    # task (manual_validation.py); there is no configuration change to publish.
+    "FRR-REVIEW": None,
+    "FRR-FIRMWARE": None,
+    "FRR-ADMIN-006": None,
+    "FRR-MGMT-012": None,
     # Families with no device change to publish: the finding is about the
     # export, a certificate store, reachability or HA design, not one command.
     "FRR-CERT": None,

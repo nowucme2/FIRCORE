@@ -53,6 +53,76 @@ _GENERIC = ValidationTemplate(
 
 #: Keyed on control ID. Exact, and it does not break when a title is reworded.
 BY_CONTROL: dict[str, ValidationTemplate] = {
+    # ----- Tier 3 (2026-10-01): controls outside any configuration ----------
+    "FRR-REVIEW-001": ValidationTemplate(
+        why="A rule review is a process with a date and a reviewer; neither is stored in the firewall configuration.",
+        steps=[
+            "Ask for the record of the most recent firewall rule-set review.",
+            "Check it is dated within the last six months and names the reviewer and approver.",
+            "Check it covered this device and context, and that the changes it raised were made or tracked.",
+        ],
+        evidence=["The review record (minutes, ticket or report) with date, reviewer and scope", "Tickets for the changes it raised"],
+        pass_criteria="A review of this rule set completed in the last six months, with its outcome recorded.",
+        fail_criteria="No review in six months, or a review that did not cover this device or record its outcome.",
+    ),
+    "FRR-FIRMWARE-001": ValidationTemplate(
+        why="The configuration names the software version, not the integrity of the image on flash.",
+        steps=[
+            "Run the platform's image verification command and note the hash.",
+            "Compare it with the hash the vendor publishes for that exact build.",
+            "Confirm image signature verification is enabled where the platform supports it.",
+        ],
+        evidence=["Command output showing the image hash", "The vendor's published hash for that build"],
+        pass_criteria="The image hash matches the vendor's published value.",
+        fail_criteria="The hash differs, cannot be produced, or the build is not a vendor release.",
+        commands={
+            "Cisco ASA": "verify /sha-512 disk0:/<image.SPA>  ;  show software authenticity running",
+            "Cisco FTD": "show version  (compare the build with the Cisco download page checksum)",
+            "Fortinet FortiOS": "get system status  (compare the build's image checksum on the Fortinet support portal)",
+            "Palo Alto PAN-OS": "show system info  ;  request system software info",
+            "Juniper Junos": "show version  ;  file checksum sha-256 /var/tmp/<image.tgz>",
+        },
+    ),
+    "FRR-ADMIN-006": ValidationTemplate(
+        why="The export lists local accounts but not which one is the emergency account, where its password is kept or who is alerted when it is used.",
+        steps=[
+            "Identify the designated emergency (break-glass) account among the local accounts listed.",
+            "Confirm its password is held in a vault or sealed envelope with access logged.",
+            "Confirm a log alert fires on every login by that account, and the password is rotated after use.",
+            "Confirm every other local administrator is removed or justified.",
+        ],
+        evidence=["The emergency-access procedure", "Vault record for the account", "The alert rule that fires on its use"],
+        pass_criteria="One documented, vaulted, monitored emergency account; no unexplained local administrators.",
+        fail_criteria="Several local administrators in routine use, or the emergency account is not vaulted or not alerted.",
+        commands={
+            "Cisco ASA": "show running-config username",
+            "Fortinet FortiOS": "show system admin",
+            "Palo Alto PAN-OS": "show mgt-config users",
+            "Juniper Junos": "show configuration system login",
+        },
+    ),
+    "FRR-MGMT-012": ValidationTemplate(
+        why="The SSH host key is generated on the device and is never written to the configuration export.",
+        steps=["Display the SSH host key on the device and note its type and size."],
+        evidence=["Command output showing the key type and modulus size"],
+        pass_criteria="RSA 2048 bits or more, or ECDSA / Ed25519.",
+        fail_criteria="RSA below 2048 bits.",
+        commands={
+            "Any (from an admin host)": "ssh-keyscan -t rsa,ecdsa,ed25519 <management-ip> | ssh-keygen -lf -",
+            "Cisco ASA": "show crypto key mypubkey rsa  (modulus size)",
+        },
+    ),
+    "FRR-SCOPE-002": ValidationTemplate(
+        why="Firewall rules show intended isolation; only a test from outside the cardholder data environment shows the isolation holds.",
+        steps=[
+            "Ask for the most recent segmentation penetration test and its scope.",
+            "Check it is within 12 months (6 for service providers) and after the last significant change.",
+            "Check it tested from every out-of-scope segment toward the segments listed here, and that findings were closed.",
+        ],
+        evidence=["The segmentation test report with date, scope and results", "Evidence that its findings were remediated"],
+        pass_criteria="A current segmentation test covering these segments shows no path into the cardholder data environment.",
+        fail_criteria="No current test, a test that did not cover these segments, or open findings.",
+    ),
     "FRR-VPN-003": ValidationTemplate(
         why=(
             "Every extracted tunnel is disabled, but disabling a tunnel does not withdraw the "

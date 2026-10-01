@@ -12,6 +12,7 @@ from frr.application.checks import (  # noqa: F401  (imported to register the ch
     management,
     network,
     objects,
+    procedural,
     rule_logging,
     rule_scope,
     rulebase,
