@@ -13,9 +13,11 @@ from frr.infrastructure.parsers.cisco_asa.parser import CiscoAsaParser
 from frr.infrastructure.parsers.cisco_ios.parser import CiscoIosParser
 from frr.infrastructure.parsers.fortinet.parser import FortinetParser
 from frr.infrastructure.parsers.generic import HeuristicParser
+from frr.infrastructure.parsers.ha_detection import attach_high_availability
 from frr.infrastructure.parsers.hardening import attach_hardening
 from frr.infrastructure.parsers.juniper_srx.parser import JuniperSrxParser, count_junos_policies
 from frr.infrastructure.parsers.palo_alto.parser import PaloAltoParser
+from frr.infrastructure.parsers.password_policy_text import attach_password_policy
 from frr.infrastructure.parsers.pf.parser import (  # noqa: F401  (OpenSourceFirewallParser is re-exported)
     OpenSourceFirewallParser,
     opnsense_parser,
@@ -86,7 +88,10 @@ class ParserRegistry:
     def parse_inventory(self, config_text: str) -> ParsedFirewallInventory:
         config_text = normalize_capture(config_text)
         parser = self.select_parser(config_text)
-        return attach_hardening(enrich_segments(parser.parse_inventory(config_text), config_text), config_text)
+        inventory = enrich_segments(parser.parse_inventory(config_text), config_text)
+        inventory = attach_high_availability(inventory, config_text)
+        inventory = attach_password_policy(inventory, config_text)
+        return attach_hardening(inventory, config_text)
 
     def select_parser(self, config_text: str) -> VendorParser:
         """Return the parser that will handle ``config_text``.

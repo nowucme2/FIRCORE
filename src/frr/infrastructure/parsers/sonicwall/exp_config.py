@@ -46,6 +46,7 @@ from frr.domain.common_model import (
     NetworkZone,
     NtpSettings,
     ObjectGroup,
+    PasswordPolicy,
     Route,
     SecurityPolicy,
     ServiceObject,
@@ -342,6 +343,7 @@ def build_model(settings: dict[str, str], raw_hash: str) -> CommonFirewallModel:
     ]
     snmp_hosts = [records.value(f"snmp_HostIP{slot}") for slot in range(4)]
     community = records.value("snmp_GetCommunity")
+    policies = _policies(records)
     model = CommonFirewallModel(
         vendor=FirewallVendor.SONICWALL,
         raw_config_hash=raw_hash,
@@ -357,16 +359,14 @@ def build_model(settings: dict[str, str], raw_hash: str) -> CommonFirewallModel:
         address_objects=addresses,
         object_groups=_object_groups(records),
         service_objects=services,
-        security_policies=_policies(records),
+        security_policies=policies,
         nat_policies=_nat_policies(records),
         routes=_routes(records),
         local_users=_local_users(records),
         management_services=sorted(
             {service for interface in interfaces for service in interface.management_services}
         ),
-        management_access=ManagementAccess(
-            allowed_sources=sorted({host for host in snmp_hosts if host}),
-        ),
+        management_access=_management_access(policies),
         system_settings=SystemSettings(
             hostname=records.value("firewallName") or None,
             admin_timeout_minutes=int(records.value("adminLoginTimeout"))
@@ -374,6 +374,7 @@ def build_model(settings: dict[str, str], raw_hash: str) -> CommonFirewallModel:
             else None,
             pre_login_banner=records.value("userPolicyBannerText") or None,
             pre_login_banner_enabled=records.flag("userPolicyBannerEnable"),
+            password_policy_settings=_password_policy(records),
         ),
         snmp=SnmpSettings(
             enabled=records.flag("snmp_Enable"),
@@ -390,6 +391,76 @@ def build_model(settings: dict[str, str], raw_hash: str) -> CommonFirewallModel:
         vpn_configuration=_vpn(records),
     )
     return model
+
+
+#: The services SonicOS creates for appliance management.  An access rule to
+#: one of them is how SonicOS 6.5 states who may manage the device: there is
+#: no separate trusted-host list.
+_MANAGEMENT_SERVICES = {"https management", "http management", "ssh management"}
+
+
+def _management_access(policies: list[SecurityPolicy]) -> ManagementAccess:
+    """Who may reach the management services, read from the management rules.
+
+    The source list used to be the SNMP trap/host addresses
+    (``snmp_HostIP<n>``), which say where SNMP may come from and nothing about
+    HTTPS or SSH administration -- so a device managed from anywhere could look
+    restricted to two monitoring hosts.  The enabled allow rules whose service
+    is a management service are what the device enforces; an empty source on
+    one of them is ``any``.
+    """
+    sources: set[str] = set()
+    for policy in policies:
+        if policy.disabled or policy.action != "allow":
+            continue
+        if not any(service.lower() in _MANAGEMENT_SERVICES for service in policy.services):
+            continue
+        sources.update(policy.sources or ["any"])
+    return ManagementAccess(allowed_sources=sorted(sources))
+
+
+def _password_policy(records: _Records) -> PasswordPolicy:
+    """Administrator password rules from the global settings.
+
+    ``minPasswordLength``, ``passwordUniqueNum`` (history) and
+    ``passwordUpdtPeriod`` (days before a change is forced, ``0`` = never) are
+    plain values.  ``passwordComplexity`` is the GUI's "enforce password
+    complexity" choice (``0`` none, ``1`` alphabetic and numeric, ``2``
+    alphabetic, numeric and symbolic).  At ``0`` the per-class
+    counts (``pwdUpperCaseNum``, ``pwdLowerCaseNum``, ``pwdDigitalNum``,
+    ``pwdSymbolicNum``) are then not enforced, whatever they hold.  Lockout
+    applies only while ``loginFailLockoutEnable`` is on, after
+    ``loginFailMaxRate`` failures.
+    """
+    def number(key: str) -> int | None:
+        value = records.value(key)
+        return int(value) if value.isdigit() else None
+
+    length = number("minPasswordLength")
+    if length is None and not records.value("passwordComplexity"):
+        return PasswordPolicy()
+    complexity = records.value("passwordComplexity")
+    classes = {
+        "minimum_uppercase": "pwdUpperCaseNum",
+        "minimum_lowercase": "pwdLowerCaseNum",
+        "minimum_numbers": "pwdDigitalNum",
+        "minimum_special": "pwdSymbolicNum",
+    }
+    counts = {field: (0 if complexity == "0" else number(key)) for field, key in classes.items()}
+    if complexity == "1":
+        # "Alphabetic and numeric": whether the symbol count still applies at
+        # this level is not something the export settles, so it is left to the
+        # assessor rather than read either way.
+        counts["minimum_special"] = None
+    expiry = number("passwordUpdtPeriod")
+    return PasswordPolicy(
+        exported=True,
+        minimum_length=length,
+        history_count=number("passwordUniqueNum"),
+        expiry_days=expiry if expiry else None,
+        lockout_threshold=number("loginFailMaxRate") if records.flag("loginFailLockoutEnable") else None,
+        **counts,
+    )
 
 
 def _routes(records: _Records) -> list[Route]:

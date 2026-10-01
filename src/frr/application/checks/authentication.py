@@ -22,6 +22,9 @@ class WeakPasswordHashCheck(DeterministicCheck):
         "plaintext": "stored in clear text",
         "type5": "unsalted MD5 (type 5)",
         "type7": "reversible obfuscation (type 7)",
+        # MD5-crypt as Junos and other Unix-style platforms write it ($1$):
+        # the algorithm Cisco calls type 5, under its own name.
+        "md5": "MD5-crypt ($1$)",
     }
 
     def run(self, model: CommonFirewallModel) -> list[Finding]:
@@ -145,6 +148,12 @@ class WeakPasswordPolicyCheck(DeterministicCheck):
             return []
         policy = (model.system_settings.password_policy or "").lower()
         if "strong" in policy or "min-length" in policy or "minimum" in policy:
+            return []
+        # A parsed policy is a policy: whether it is strong enough is for the
+        # length and complexity checks. The summary-string test above missed
+        # every vendor whose parser fills only the structured settings.
+        stated = model.system_settings.password_policy_settings
+        if stated.exported and stated.enabled is not False:
             return []
         return [
             self.finding(

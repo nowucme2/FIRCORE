@@ -163,7 +163,7 @@ class UserDirectory:
                     role="admin",
                     active=True,
                     created_at=_now(),
-                    password_hash=password_context.hash(BOOTSTRAP_PASSWORD),
+                    password_hash=password_context.hash(settings.bootstrap_password or BOOTSTRAP_PASSWORD),
                     created_by="",
                 )
             ]

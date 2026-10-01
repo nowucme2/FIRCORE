@@ -12,6 +12,7 @@ from frr.domain.common_model import (
     SecurityPolicy,
 )
 from frr.infrastructure.parsers.base import config_hash
+from frr.infrastructure.parsers.cisco_asa import device_settings
 from frr.infrastructure.parsers.generic import HeuristicParser
 
 
@@ -66,10 +67,11 @@ class CiscoAsaParser(HeuristicParser):
             model.os_version = self._version(config_text)
             model.device_type = "Cisco ASA Firewall"
             ftd_version = self._ftd_version(config_text)
-            if ftd_version:
+            if ftd_version or self._is_ftd(config_text):
                 model.os_name = FTD_OS_NAME
                 model.os_version = ftd_version
                 model.device_type = FTD_OS_NAME
+            self._apply_device_settings(model, config_text)
             self._enrich_asa_bindings(model, config_text)
             self._reclassify_management_acls(model, config_text)
             self._apply_layer2_defaults(model, config_text)
@@ -102,6 +104,7 @@ class CiscoAsaParser(HeuristicParser):
             model.is_virtual = True
             model.system_settings.hostname = name
             model.nat_policies = self._parse_nat_policies(body)
+            self._apply_device_settings(model, body)
             self._enrich_asa_bindings(model, body)
             self._parse_accounts_and_routing(model, body)
             parsed.append(model)
@@ -114,6 +117,47 @@ class CiscoAsaParser(HeuristicParser):
             os_version=version,
             contexts=parsed,
         )
+
+    #: True on the ASA and FTD, False on the IOS family that subclasses this
+    #: parser: the two differ in what some shared commands mean.
+    _ASA_PLATFORM = True
+
+    def _apply_device_settings(self, model: CommonFirewallModel, config_text: str) -> None:
+        """Replace the settings the keyword reader gets wrong on Cisco syntax.
+
+        See ``device_settings`` for what each reader fixes.  Run before the
+        management-ACL reclassification, which adds sources of its own.
+        """
+        minutes, logout = device_settings.admin_timeout(config_text)
+        model.system_settings.admin_timeout_minutes = minutes
+        if logout is not None:
+            model.system_settings.admin_session_logout_enabled = logout
+        if self._ASA_PLATFORM:
+            generic, sources = device_settings.asa_management_sources(config_text)
+            kept = [source for source in model.management_access.allowed_sources if source not in generic]
+            model.management_access.allowed_sources = sorted({*kept, *sources})
+            model.management_access.subnet_sources = sorted(
+                source for source in sources if "/" in source and not source.endswith(("/32", "/128", "/0"))
+            )
+            model.snmp.v3_targets_without_privacy = device_settings.asa_snmp_v3_targets_without_privacy(config_text)
+        model.syslog.severities = device_settings.syslog_severities(config_text, require_enable=self._ASA_PLATFORM)
+        model.vpn_configuration = device_settings.vpn_tunnels(config_text)
+        model.vpn_crypto = device_settings.vpn_crypto(config_text, asa_platform=self._ASA_PLATFORM)
+        model.schedules = device_settings.time_ranges(config_text)
+
+    def _management_services_in(self, statement: str) -> set[str]:
+        """``http <net> <mask> <if>`` and ``http server enable`` are ASDM.
+
+        ASDM is served over HTTPS only; the ASA has no clear-text HTTP
+        management listener (``http redirect`` only redirects to HTTPS).
+        Recording the command's own word reported every ASA administered with
+        ASDM as running clear-text HTTP management.  IOS writes its HTTP
+        server as ``ip http ...``, which the shared reader handles.
+        """
+        found = super()._management_services_in(statement)
+        if self._ASA_PLATFORM and statement.split()[:1] == ["http"]:
+            return {"https"}
+        return found
 
     #: Commands that apply an access list to the management plane rather than
     #: to traffic passing through the device.
@@ -351,6 +395,8 @@ class CiscoAsaParser(HeuristicParser):
             if not management:
                 continue
             service, logical_interface = management.groups()
+            if self._ASA_PLATFORM and service.lower() == "http":
+                service = "https"  # ASDM; see _management_services_in
             interface_name = zone_to_interface.get(logical_interface.lower())
             if interface_name and interface_name in interfaces:
                 current_services = interfaces[interface_name].management_services
@@ -594,7 +640,28 @@ class CiscoAsaParser(HeuristicParser):
     _FTD_VERSION = (
         re.compile(r"^NGFW Version\s+(\d[\w.()-]*)", re.IGNORECASE | re.MULTILINE),
         re.compile(r"Threat Defense\b[^\n]*?\sv(\d+\.\d[\w.]*)", re.IGNORECASE),
+        # ``show version``: ``Model : Cisco Firepower 2110 Threat Defense (77)
+        # Version 7.4.2.1 (Build 172)``.
+        re.compile(r"Threat Defense\b[^\n]*?\sVersion\s+(\d+\.\d[\w.]*)", re.IGNORECASE),
     )
+
+    #: An FTD running-config whose version line was cut from the capture still
+    #: shows what manages it: the ``show version`` banner, the remarks
+    #: Firepower Management Center writes above each generated entry
+    #: (``rule-id 268434432: ACCESS POLICY: ...``), and the ``trust`` verb,
+    #: which only FTD has.  A Cisco Security Manager list is also named
+    #: ``CSM_FW_ACL_`` on a plain ASA, so the list name alone is not used.
+    _FTD_MARKERS = (
+        re.compile(r"Firepower Threat Defense|Secure Firewall Threat Defense", re.IGNORECASE),
+        re.compile(r"^access-list\s+\S+\s+remark\s+rule-id\s+\d+:\s*ACCESS POLICY:", re.IGNORECASE | re.MULTILINE),
+        re.compile(r"^access-list\s+\S+\s+advanced\s+trust\b", re.IGNORECASE | re.MULTILINE),
+        re.compile(r"^access-control-policy\b", re.IGNORECASE | re.MULTILINE),
+    )
+
+    def _is_ftd(self, config_text: str) -> bool:
+        if re.search(r"^ASA Version\s", config_text, re.IGNORECASE | re.MULTILINE):
+            return False
+        return any(pattern.search(config_text) for pattern in self._FTD_MARKERS)
 
     def _ftd_version(self, config_text: str) -> str | None:
         for pattern in self._FTD_VERSION:

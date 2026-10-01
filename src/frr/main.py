@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from frr.api.router import api_router
+from frr.application.user_directory import BOOTSTRAP_EMAIL, BOOTSTRAP_PASSWORD, UserDirectory
 from frr.core.config import settings
 from frr.core.logging import configure_logging
 
@@ -28,6 +29,11 @@ def create_app() -> FastAPI:
     if settings.environment.lower() not in {"local", "development", "test"}:
         if settings.jwt_secret == "dev-only-secret" or len(settings.jwt_secret) < 32:
             raise RuntimeError("Production requires a unique FRR_JWT_SECRET of at least 32 characters.")
+        if UserDirectory().authenticate(BOOTSTRAP_EMAIL, BOOTSTRAP_PASSWORD) is not None:
+            raise RuntimeError(
+                f"Production refuses to start while {BOOTSTRAP_EMAIL} still has the default password: "
+                "sign in locally and change it, or set FRR_BOOTSTRAP_PASSWORD before the first start."
+            )
     configure_logging()
     app = FastAPI(title=settings.app_name, version="0.1.0")
     app.include_router(api_router)

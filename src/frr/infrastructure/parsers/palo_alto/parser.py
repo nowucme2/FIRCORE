@@ -27,6 +27,7 @@ from frr.infrastructure.parsers.palo_alto.xml_config import (
     count_panos_xml_rules,
     is_panos_xml,
     parse_panos_xml,
+    weakest_ike_version,
 )
 
 # ---------------------------------------------------------------------------
@@ -54,6 +55,13 @@ class PanosSetConfig:
         self.zones: dict[tuple[str, str], list[str]] = {}
         self.interfaces: dict[str, dict[str, object]] = {}
         self.security_rules: dict[tuple[str, str], dict[str, object]] = {}
+        #: Which of the three rule lists each rule was written in: ``pre``
+        #: (``pre-rulebase``, pushed from Panorama ahead of local rules),
+        #: ``local`` (``rulebase``) or ``post`` (``post-rulebase``).  The device
+        #: evaluates them as one list in that order.
+        self.rule_sections: dict[tuple[str, str], str] = {}
+        #: Security rule keys in the order written, after any ``move`` lines.
+        self.rule_order: list[tuple[str, str]] = []
         self.nat_rules: dict[tuple[str, str], dict[str, object]] = {}
         self.routes: dict[tuple[str, str], dict[str, str]] = {}
         self.vsys_names: set[str] = set()
@@ -105,18 +113,19 @@ def flatten_panos_braces(config_text: str) -> str:
     return "\n".join(statements)
 
 
-def _panos_statements(config_text: str):
-    """Yield ``(scope, tokens)`` for each ``set`` line, scope prefixes removed.
+def _panos_statements(config_text: str, verb: str = "set"):
+    """Yield ``(scope, tokens)`` for each ``verb`` line, scope prefixes removed.
 
     A statement may be written at device level, under ``shared``, under a
     ``vsys``, or under a Panorama ``device-group``/``template``.  Normalising
     the prefix away here means every extractor below matches one shape.
     """
+    prefix = verb + " "
     for raw in config_text.splitlines():
         line = raw.strip()
-        if not line or line.startswith("#") or not line.lower().startswith("set "):
+        if not line or line.startswith("#") or not line.lower().startswith(prefix):
             continue
-        tokens = _panos_values(line[4:])
+        tokens = _panos_values(line[len(prefix):])
         scope = ""
         while tokens:
             head = tokens[0].lower()
@@ -125,6 +134,13 @@ def _panos_statements(config_text: str):
                 continue
             if head == "shared":
                 scope, tokens = "shared", tokens[1:]
+                continue
+            # ``set policy panorama pre-rulebase ...`` is policy pushed from
+            # Panorama as a firewall shows it.  It was not recognised as a
+            # prefix, so every Panorama pre- and post-rule was dropped.  It
+            # applies across the device, which is what ``shared`` means here.
+            if head == "policy" and len(tokens) > 1 and tokens[1].lower() == "panorama":
+                scope, tokens = "shared", tokens[2:]
                 continue
             if head in {"vsys", "device-group", "template", "template-stack"} and len(tokens) > 1:
                 if head == "vsys":
@@ -184,15 +200,99 @@ def parse_panos_set(config_text: str) -> PanosSetConfig:
                 members.extend(item for item in attrs[2:] if item not in members)
         elif head == "network" and rest:
             _parse_panos_network(parsed, rest)
-        elif head == "rulebase" and len(rest) >= 3 and rest[1].lower() == "rules":
+        elif head in _PANOS_RULEBASE_SECTIONS and len(rest) >= 3 and rest[1].lower() == "rules":
+            # ``pre-rulebase`` and ``post-rulebase`` were not matched at all, so
+            # a Panorama-managed export lost every rule pushed around the local
+            # ones -- including, typically, the final deny.
             kind = rest[0].lower()
             name = rest[2]
             attrs = rest[3:]
             if kind == "security":
+                if (scope, name) not in parsed.security_rules:
+                    parsed.rule_order.append((scope, name))
                 _merge_panos_rule(parsed.security_rules.setdefault((scope, name), {}), attrs)
+                parsed.rule_sections.setdefault((scope, name), _PANOS_RULEBASE_SECTIONS[head])
             elif kind == "nat":
                 _merge_panos_rule(parsed.nat_rules.setdefault((scope, name), {}), attrs)
+    _apply_panos_rule_edits(parsed, config_text)
     return parsed
+
+
+def _security_rule_key(tokens: list[str]) -> tuple[str, list[str]] | None:
+    """``(name, trailing tokens)`` for a ``[pre-|post-]rulebase security rules NAME ...`` statement."""
+    if (
+        len(tokens) >= 4
+        and tokens[0].lower() in _PANOS_RULEBASE_SECTIONS
+        and tokens[1].lower() == "security"
+        and tokens[2].lower() == "rules"
+    ):
+        return tokens[3], tokens[4:]
+    return None
+
+
+def _apply_panos_rule_edits(parsed: PanosSetConfig, config_text: str) -> None:
+    """Apply ``delete`` and ``move`` lines to the security rules.
+
+    A configuration built from a session log, or a RANCID diff replayed in
+    order, carries ``move rulebase security rules R3 top`` and
+    ``delete ... rules R1 source addr1``.  Neither was read: a moved rule was
+    evaluated where it was first written, and a deleted value was still
+    matched on.  They are applied after every ``set`` line, which is correct
+    for a file that states each rule once and then edits it.
+    """
+    for scope, tokens in _panos_statements(config_text, "delete"):
+        found = _security_rule_key(tokens)
+        if not found:
+            continue
+        name, attrs = found
+        key = (scope, name)
+        if key not in parsed.security_rules:
+            continue
+        if not attrs:
+            del parsed.security_rules[key]
+            parsed.rule_sections.pop(key, None)
+            parsed.rule_order.remove(key)
+            continue
+        field = attrs[0].lower()
+        current = parsed.security_rules[key].get(field)
+        if isinstance(current, list) and attrs[1:]:
+            parsed.security_rules[key][field] = [item for item in current if item not in attrs[1:]]
+        elif not attrs[1:]:
+            parsed.security_rules[key].pop(field, None)
+
+    order = parsed.rule_order
+    for scope, tokens in _panos_statements(config_text, "move"):
+        found = _security_rule_key(tokens)
+        if not found:
+            continue
+        name, attrs = found
+        key = (scope, name)
+        if key not in order or not attrs:
+            continue
+        where = attrs[0].lower()
+        anchor = (scope, attrs[1]) if len(attrs) > 1 else None
+        if where not in {"top", "bottom", "before", "after"}:
+            continue
+        if where in {"before", "after"} and (anchor not in order or anchor == key):
+            continue
+        order.remove(key)
+        # ``top`` and ``bottom`` are relative to the rule's own list in its own
+        # scope: a device-level rule moved to the bottom does not drop below a
+        # vsys's rules that happen to be written later in the file.
+        section = parsed.rule_sections.get(key, "local")
+        peers = [
+            index
+            for index, other in enumerate(order)
+            if other[0] == scope and parsed.rule_sections.get(other, "local") == section
+        ]
+        if where == "top":
+            order.insert(peers[0] if peers else 0, key)
+        elif where == "bottom":
+            order.insert(peers[-1] + 1 if peers else len(order), key)
+        elif where == "before":
+            order.insert(order.index(anchor), key)
+        else:
+            order.insert(order.index(anchor) + 1, key)
 
 
 def _parse_panos_network(parsed: PanosSetConfig, tokens: list[str]) -> None:
@@ -231,6 +331,56 @@ def _parse_panos_network(parsed: PanosSetConfig, tokens: list[str]) -> None:
             entry["gateway"] = tokens[6 + attrs.index("ip-address") + 1]
         if "interface" in attrs:
             entry["interface"] = tokens[6 + attrs.index("interface") + 1]
+
+
+#: The three rule lists, by the keyword that opens them.
+_PANOS_RULEBASE_SECTIONS = {"pre-rulebase": "pre", "rulebase": "local", "post-rulebase": "post"}
+
+#: Every action other than ``allow`` stops the session: ``drop`` silently,
+#: ``reset-*`` with a TCP reset, ``deny`` by the application's default.  The
+#: XML reader already folds them into ``deny``; the set reader kept ``drop``
+#: and ``reset-both`` verbatim, which the deny-rule checks did not recognise.
+_PANOS_ALLOW_ACTIONS = {"allow", "permit"}
+
+
+def _panos_action(value: object) -> str:
+    action = str(value or "allow").strip().lower()
+    return "allow" if action in _PANOS_ALLOW_ACTIONS else "deny"
+
+
+def _panos_set_applications(rule: dict) -> list[str]:
+    """Applications and URL categories the rule names; empty means any.
+
+    Matches the XML reader, so two rules that differ only by application are
+    not read as one shadowing the other.
+    """
+    applications = [app for app in rule.get("application", []) if app.lower() != "any"]
+    categories = [f"url-category:{name}" for name in rule.get("category", []) if name.lower() != "any"]
+    return applications + categories
+
+
+def panos_evaluation_order(sections: dict, keys) -> list:
+    """``keys`` in the order the device evaluates them.
+
+    PAN-OS evaluates one list: shared pre-rules, device-group pre-rules, the
+    local rulebase, device-group post-rules, then shared post-rules.  Within a
+    list, the order written.  Sorting by name, as before, put ``ALLOW-ANY``
+    ahead of every rule that begins with a later letter, which made the
+    shadowing and final-deny checks judge an order the device never uses.
+    """
+    keys = list(keys)
+
+    def rank(item: tuple[int, tuple[str, str]]) -> tuple[int, int, int]:
+        written, key = item
+        section = sections.get(key, "local")
+        shared = key[0] == "shared"
+        if section == "pre":
+            return (0, 0 if shared else 1, written)
+        if section == "post":
+            return (2, 1 if shared else 0, written)
+        return (1, 0, written)
+
+    return [key for _, key in sorted(enumerate(keys), key=rank)]
 
 
 _PANOS_RULE_LISTS = {
@@ -523,9 +673,16 @@ class PaloAltoParser(HeuristicParser):
         ]
 
         policies: list[SecurityPolicy] = []
-        for index, ((scope, name), rule) in enumerate(sorted(parsed.security_rules.items()), start=1):
-            if not in_scope((scope, name)):
-                continue
+        ordered = [
+            key
+            for key in panos_evaluation_order(parsed.rule_sections, parsed.rule_order)
+            if in_scope(key)
+        ]
+        for index, key in enumerate(ordered, start=1):
+            name = key[1]
+            rule = parsed.security_rules[key]
+            section = parsed.rule_sections.get(key, "local")
+            keyword = {"pre": "pre-rulebase", "post": "post-rulebase"}.get(section, "rulebase")
             policies.append(
                 SecurityPolicy(
                     id=f"{vsys or 'device'}-{name}",
@@ -535,18 +692,30 @@ class PaloAltoParser(HeuristicParser):
                     sources=rule.get("source", []),
                     destinations=rule.get("destination", []),
                     services=rule.get("service", []),
-                    action=(rule.get("action") or "allow").lower(),
+                    applications=_panos_set_applications(rule),
+                    # ``source-user`` narrows the rule to authenticated users;
+                    # ``any`` is the default and narrows nothing.
+                    matched_identities=[
+                        user for user in rule.get("source-user", []) if user.lower() != "any"
+                    ],
+                    action=_panos_action(rule.get("action")),
                     # PAN-OS logs at session end by default; a rule is only
                     # silent when it says so.
                     logging_enabled=(rule.get("log-end", "yes").lower() != "no")
                     or rule.get("log-start", "no").lower() == "yes",
                     disabled=(rule.get("disabled") or "no").lower() == "yes",
+                    # One name for all three lists: the device evaluates them
+                    # as a single sequence, so shadowing and the final-deny
+                    # check must see pre-, local and post-rules together.
                     rulebase_name=f"{vsys or 'device'}:security",
                     sequence=index,
-                    raw=f"set rulebase security rules {name}",
+                    raw=f"set {keyword} security rules {name}",
+                    description=rule.get("description") or None,
                 )
             )
 
+        # NAT is first-match too, so the rules keep the order written rather
+        # than the alphabetical order they were once listed in.
         nat_policies = [
             NatPolicy(
                 id=f"nat-{index}",
@@ -556,7 +725,7 @@ class PaloAltoParser(HeuristicParser):
                 translated_source=" ".join(rule.get("source-translation", [])) or None,
                 translated_destination=" ".join(rule.get("destination-translation", [])) or None,
             )
-            for index, ((scope, name), rule) in enumerate(sorted(parsed.nat_rules.items()), start=1)
+            for index, ((scope, name), rule) in enumerate(parsed.nat_rules.items(), start=1)
             if in_scope((scope, name))
         ]
 
@@ -681,8 +850,30 @@ class PaloAltoParser(HeuristicParser):
 
     def _vpn_crypto(self, config_text: str) -> VpnCryptoSettings:
         lowered = config_text.lower()
+        if "{" in config_text and not re.search(r"^\s*set\s", config_text, re.MULTILINE):
+            # A brace export states the version as ``version ikev2;`` under
+            # ``protocol { }``; flattened, it reads as the set form does.
+            lowered = flatten_panos_braces(config_text).lower()
+        # ``... gateway GW protocol version ikev1`` states the version.  The
+        # old test -- "ikev2" anywhere in the file -- matched the
+        # ``protocol ikev2 dpd ...`` block PAN-OS writes on every gateway, so
+        # an IKEv1-only gateway read as IKEv2.
+        # A gateway that states no version but configures only one protocol
+        # block is running that protocol.
+        stated: dict[str, str] = {}
+        blocks: dict[str, set[str]] = {}
+        for gateway, keyword, value in re.findall(
+            r"\bgateway\s+(\S+)\s+protocol\s+(version|ikev1|ikev2)\b\s*(\S*)", lowered
+        ):
+            if keyword == "version":
+                stated[gateway] = value.strip('"')
+            else:
+                blocks.setdefault(gateway, set()).add(keyword)
+        for gateway, kinds in blocks.items():
+            if gateway not in stated and len(kinds) == 1:
+                stated[gateway] = next(iter(kinds))
         return VpnCryptoSettings(
-            ike_version="ikev2" if "ikev2" in lowered else ("ikev1" if "ikev1" in lowered else None),
+            ike_version=weakest_ike_version(stated.values()),
             phase1_encryption=self._first_crypto(lowered, ("aes-256-cbc", "aes-256", "aes-128-cbc", "aes-128", "3des")),
             phase1_hash=self._first_crypto(lowered, ("sha512", "sha384", "sha256", "sha1", "md5")),
             phase1_dh_group=self._first_match(lowered, r"\bgroup(\d+)\b|\bdh-group\s+(\d+)"),

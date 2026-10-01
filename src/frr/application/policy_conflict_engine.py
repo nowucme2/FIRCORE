@@ -21,6 +21,42 @@ from frr.infrastructure.parsers.generic import HeuristicParser
 PORT_NAMES = {**HeuristicParser._ASA_PORT_NAMES, "rdp": 3389}
 
 
+class _Outline:
+    """What one dimension of a rule could possibly meet: a necessary test only.
+
+    Two value lists overlap when a value is `any`, two values share their text
+    or a name, or two address / port spans intersect. If neither side is `any`,
+    no text or name is shared and the outer bounds of the spans do not
+    intersect, no pair can overlap -- so the pair of rules is skipped without
+    comparing value by value. Anything that might overlap is still compared in
+    full, so the result is unchanged.
+    """
+
+    __slots__ = ("any", "texts", "bounds")
+
+    def __init__(self, values) -> None:
+        self.any = any(value.is_any for value in values)
+        self.texts = frozenset(value.raw for value in values) | frozenset().union(*(value.names for value in values))
+        bounds: dict = {}
+        for value in values:
+            for version, first, last in value.spans:
+                low, high = bounds.get(("a", version), (first, last))
+                bounds[("a", version)] = (min(low, first), max(high, last))
+            for _protocol, first, last in value.services:
+                low, high = bounds.get("p", (first, last))
+                bounds["p"] = (min(low, first), max(high, last))
+        self.bounds = bounds
+
+    def may_meet(self, other: "_Outline") -> bool:
+        if self.any or other.any or self.texts & other.texts:
+            return True
+        for key, (low, high) in self.bounds.items():
+            theirs = other.bounds.get(key)
+            if theirs and low <= theirs[1] and theirs[0] <= high:
+                return True
+        return False
+
+
 class PreparedValue:
     """One source/destination/service value, parsed once.
 
@@ -279,10 +315,18 @@ class PolicyConflictEngine:
             # hide or override anything. It can still be the later rule: its
             # intent (time-limited access) is what an always-on rule defeats.
             inactive = inactive_policy_ids(model)
+            outline = {key: tuple(_Outline(values) for values in dims) for key, dims in prepared.items()}
             for index, later in enumerate(policies):
                 later_dims = prepared[id(later)]
+                later_outline = outline[id(later)]
                 for earlier in policies[:index]:
                     if earlier.id in inactive:
+                        continue
+                    # Cheap necessary test first: rules whose address or port
+                    # ranges cannot meet in some dimension cannot overlap, and
+                    # the value-by-value comparison below would only confirm it.
+                    earlier_outline = outline[id(earlier)]
+                    if not all(mine.may_meet(theirs) for mine, theirs in zip(earlier_outline, later_outline, strict=True)):
                         continue
                     earlier_dims = prepared[id(earlier)]
                     source = self._dimension(earlier_dims[0], later_dims[0], "address")

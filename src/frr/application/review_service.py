@@ -441,6 +441,55 @@ class RuleDeclarationIndex:
                             self._block_of.setdefault(key, (opened_at, number))
                     if tag == wanted:
                         break
+        self._index_text_rules()
+
+    #: `set security policies from-zone A to-zone B policy NAME ...` (Junos) and
+    #: `set [vsys X] rulebase security rules NAME ...` (PAN-OS set form).
+    _SET_RULE = re.compile(
+        r"^set\s+(?:security\s+policies\s+(?:from-zone\s+\S+\s+to-zone\s+\S+|global)\s+policy|"
+        r"(?:vsys\s+\S+\s+)?rulebase\s+security\s+rules)\s+(\"[^\"]+\"|\S+)",
+        re.IGNORECASE,
+    )
+    #: Brace forms: Junos `policy NAME {`; PAN-OS `NAME [uuid] {` directly in `rules {`.
+    _BRACE_POLICY = re.compile(r"^policy\s+(\"[^\"]+\"|\S+)\s*\{$")
+    _BRACE_ENTRY = re.compile(r'^("[^"]+"|[^\s{}]+)(?:\s+[0-9a-f-]{36})?\s*\{$')
+
+    def _index_text_rules(self) -> None:
+        """Rules declared in Junos / PAN-OS `set` or brace text, where nothing above sees them.
+
+        A rule there is many `set` lines sharing a prefix, or a brace block, so
+        neither the `edit`/`next` nor the XML reading found it, and every finding
+        about a rule on those exports quoted no line at all.
+        """
+        current: str | None = None
+        start = 0
+        stack: list[tuple[str, int, str | None]] = []  # (kind, line, rule name)
+        for number, raw in enumerate(self._lines, start=1):
+            line = raw.strip()
+            match = self._SET_RULE.match(line)
+            name = self._unquote(match.group(1)).lower() if match else None
+            if name != current:
+                if current is not None:
+                    self._block_of.setdefault(current, (start, number - 1))
+                current, start = name, number
+                if name is not None and name not in self._by_key:
+                    self._by_key[name] = (number, line)
+            if match or not line:
+                continue
+            if line.endswith("{"):
+                policy = self._BRACE_POLICY.match(line)
+                entry = self._BRACE_ENTRY.match(line) if stack and stack[-1][0] == "rules" else None
+                rule = self._unquote((policy or entry).group(1)).lower() if (policy or entry) else None
+                kind = "rules" if line == "rules {" else "rule" if rule else "block"
+                stack.append((kind, number, rule))
+                if rule and rule not in self._by_key:
+                    self._by_key[rule] = (number, line)
+            elif line.startswith("}") and stack:
+                kind, opened, rule = stack.pop()
+                if rule:
+                    self._block_of.setdefault(rule, (opened, number))
+        if current is not None:
+            self._block_of.setdefault(current, (start, len(self._lines)))
 
     #: FortiOS tables whose `edit <id>` declares a rule.
     RULE_TABLES = (

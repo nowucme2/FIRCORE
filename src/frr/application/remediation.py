@@ -1539,13 +1539,40 @@ def _policy_for(finding: ExplainedFinding, contexts: list[CommonFirewallModel]) 
             wanted.update(part for part in tail.split(":") if part)
     context_name = (finding.context_name or "").lower()
     ordered = sorted(contexts, key=lambda c: (c.context_name or "").lower() != context_name)
+    # A rule matches when its id is a wanted value or a colon-prefix of one
+    # ("rule-1" of "rule-1:extra"), or -- for a rule pair -- its name is wanted.
+    # Looked up in a per-context index; the first match in rule order wins, as
+    # the scan this replaced did (it ran once per finding over every rule).
+    keys = set(wanted)
+    for value in wanted:
+        keys.update(value[:position] for position, char in enumerate(value) if char == ":")
     for context in ordered:
-        for policy in context.security_policies:
-            if policy.id in wanted or any(w.startswith(f"{policy.id}:") for w in wanted) or (
-                finding.rule_relation is not None and policy.name in wanted
-            ):
-                return policy, context
+        by_id, by_name = _rule_index(context)
+        positions = [by_id[key] for key in keys if key in by_id]
+        if finding.rule_relation is not None:
+            positions += [by_name[name] for name in wanted if name in by_name]
+        if positions:
+            return context.security_policies[min(positions)], context
     return None, (ordered[0] if ordered else None)
+
+
+_RULE_INDEX: dict[int, tuple[object, dict[str, int], dict[str, int]]] = {}
+
+
+def _rule_index(context: CommonFirewallModel) -> tuple[dict[str, int], dict[str, int]]:
+    """``(first position by rule id, first position by rule name)`` for one context."""
+    cached = _RULE_INDEX.get(id(context))
+    if cached is not None and cached[0] is context:
+        return cached[1], cached[2]
+    by_id: dict[str, int] = {}
+    by_name: dict[str, int] = {}
+    for position, policy in enumerate(context.security_policies):
+        by_id.setdefault(policy.id, position)
+        by_name.setdefault(policy.name, position)
+    if len(_RULE_INDEX) > 64:
+        _RULE_INDEX.clear()
+    _RULE_INDEX[id(context)] = (context, by_id, by_name)
+    return by_id, by_name
 
 
 def _first_sentence(text: str) -> str:

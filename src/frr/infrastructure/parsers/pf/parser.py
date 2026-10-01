@@ -31,6 +31,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from frr.domain.common_model import (
+    AaaSettings,
     AddressObject,
     Certificate,
     CommonFirewallModel,
@@ -41,11 +42,15 @@ from frr.domain.common_model import (
     LoggingSettings,
     NatPolicy,
     NtpSettings,
+    PasswordPolicy,
     Route,
+    ScheduleObject,
     SecurityPolicy,
     ServiceObject,
     SnmpSettings,
     SystemSettings,
+    VpnConfiguration,
+    VpnCryptoSettings,
 )
 from frr.infrastructure.parsers.base import config_hash
 from frr.infrastructure.parsers.generic import HeuristicParser
@@ -112,6 +117,7 @@ class PfConfigParser(HeuristicParser):
         policies = self._policies(root, networks)
         addresses, services = self._aliases(root)
         addresses = [*self._interface_macros(root, networks), *addresses]
+        tunnels, crypto = self._ipsec(root)
         model = CommonFirewallModel(
             vendor=self.vendor,
             raw_config_hash=config_hash(config_text),
@@ -132,6 +138,10 @@ class PfConfigParser(HeuristicParser):
             local_users=self._local_users(root),
             certificates=self._certificates(root),
             high_availability=self._high_availability(root),
+            aaa=self._aaa(root),
+            schedules=self._schedules(root),
+            vpn_configuration=tunnels,
+            vpn_crypto=crypto,
         )
         model.device_name = model.system_settings.hostname
         model.device_type = self.vendor.value
@@ -302,6 +312,7 @@ class PfConfigParser(HeuristicParser):
             logging=self._flag(element, "log"),
             ip_protocol=family,
             sequence=None,
+            schedule=self._text(element, "./sched"),
         )
 
     def _plugin_rule(
@@ -332,6 +343,7 @@ class PfConfigParser(HeuristicParser):
             logging=self._flag(element, "log"),
             ip_protocol=family,
             sequence=int(sequence) if (sequence or "").isdigit() else None,
+            schedule=self._text(element, "./sched"),
         )
 
     def _policy(
@@ -353,6 +365,7 @@ class PfConfigParser(HeuristicParser):
         logging: bool,
         ip_protocol: str,
         sequence: int | None,
+        schedule: str | None = None,
     ) -> SecurityPolicy:
         rule_name = name or f"Rule {index}"
         raw = self._pf_summary(
@@ -394,6 +407,7 @@ class PfConfigParser(HeuristicParser):
             # would scope shadow analysis to a list the device does not use.
             attached_interface=interfaces[0] if len(interfaces) == 1 else None,
             direction=direction,
+            schedule=schedule,
         )
 
     def _legacy_endpoint(
@@ -636,7 +650,162 @@ class PfConfigParser(HeuristicParser):
         return SystemSettings(
             hostname=self._text(root, "./system/hostname"),
             admin_timeout_minutes=int(timeout) if (timeout or "").isdigit() else None,
+            password_policy_settings=self._password_policy(root),
         )
+
+    def _password_policy(self, root: ET.Element) -> PasswordPolicy:
+        """OPNsense's local-database password constraints, where switched on.
+
+        OPNsense keeps them beside the GUI settings:
+        ``enable_password_policy_constraints`` turns them on, with
+        ``password_policy_length`` (minimum length) and
+        ``password_policy_duration`` (days before a change is forced).
+        ``password_policy_complexity`` requires characters from three of four
+        classes, which leaves the user to choose which, so no single class is
+        claimed.  pfSense has no administrator password policy at all, so its
+        export states none and FRR-AUTH-001 is the accurate reading there.
+        """
+        webgui = root.find("./system/webgui")
+        if webgui is None or not self._flag(webgui, "enable_password_policy_constraints"):
+            return PasswordPolicy()
+        length = self._text(webgui, "./password_policy_length")
+        duration = self._text(webgui, "./password_policy_duration")
+        return PasswordPolicy(
+            exported=True,
+            enabled=True,
+            minimum_length=int(length) if (length or "").isdigit() else None,
+            expiry_days=int(duration) if (duration or "").isdigit() and int(duration) > 0 else None,
+        )
+
+    def _aaa(self, root: ET.Element) -> AaaSettings:
+        """Directory and RADIUS servers from ``<system><authserver>``.
+
+        Both platforms keep each external authentication server as an
+        ``<authserver>`` with a ``<type>`` (``ldap``, ``radius``) and a
+        ``<host>``; nothing read them, so FRR-AAA-001 ("no central
+        authentication") fired on every pfSense and OPNsense export.  The GUI
+        login backend is ``<webgui><authmode>``; it is kept as the method.
+        """
+        radius: list[str] = []
+        ldap: list[str] = []
+        for element in root.findall("./system/authserver"):
+            kind = (self._text(element, "./type") or "").lower()
+            host = self._text(element, "./host")
+            if not host:
+                continue
+            if kind == "radius":
+                radius.append(host)
+            elif kind in {"ldap", "ldap-totp"}:
+                ldap.append(host)
+        methods = [self._text(root, "./system/webgui/authmode") or ""]
+        return AaaSettings(
+            radius_servers=sorted(set(radius)),
+            ldap_servers=sorted(set(ldap)),
+            authentication_methods=[method for method in methods if method],
+        )
+
+    #: pfSense ``<position>`` numbers the weekdays from Monday = 1.
+    _WEEKDAYS = {"1": "monday", "2": "tuesday", "3": "wednesday", "4": "thursday",
+                 "5": "friday", "6": "saturday", "7": "sunday"}
+
+    def _schedules(self, root: ET.Element) -> list[ScheduleObject]:
+        """``<schedules><schedule>``, referenced from a rule's ``<sched>``.
+
+        A time range is either weekly (``<position>`` lists weekdays) or a set
+        of calendar days (``<month>`` and ``<day>``).  Neither form carries a
+        year -- a pfSense schedule repeats -- so none of them ends, and
+        FRR-POLICY-024 (rule on an expired schedule) cannot apply here.
+        """
+        schedules: list[ScheduleObject] = []
+        for element in root.findall("./schedules/schedule"):
+            name = self._text(element, "./name")
+            if not name:
+                continue
+            days: list[str] = []
+            hours: list[str] = []
+            for timerange in element.findall("./timerange"):
+                position = self._text(timerange, "./position")
+                if position:
+                    days.extend(self._WEEKDAYS.get(item.strip(), item.strip()) for item in position.split(","))
+                else:
+                    month, day = self._text(timerange, "./month"), self._text(timerange, "./day")
+                    if month and day:
+                        days.extend(f"{m}/{d}" for m, d in zip(month.split(","), day.split(","), strict=False))
+                if self._text(timerange, "./hour"):
+                    hours.append(self._text(timerange, "./hour") or "")
+            start, _, end = (hours[0] if hours else "").partition("-")
+            schedules.append(
+                ScheduleObject(
+                    name=name,
+                    kind="recurring",
+                    days=list(dict.fromkeys(days)),
+                    start=start or None,
+                    end=end or None,
+                )
+            )
+        return schedules
+
+    def _ipsec(self, root: ET.Element) -> tuple[list[VpnConfiguration], VpnCryptoSettings]:
+        """IPsec tunnels from ``<ipsec><phase1>`` and their proposal.
+
+        Each ``<phase1>`` is a tunnel (``<remote-gateway>`` is the peer; a
+        mobile-client phase 1 has none and serves remote users).  pfSense 2.4.4
+        and later list the proposals under ``<encryption><item>``; older
+        exports, and the legacy OPNsense IPsec pages, state one proposal
+        directly on the phase 1.  The crypto settings are read from the first
+        enabled tunnel, the way the PAN-OS reader takes the first profile.
+        """
+        tunnels: list[VpnConfiguration] = []
+        crypto = VpnCryptoSettings()
+        phase1s = root.findall("./ipsec/phase1")
+        enabled = [item for item in phase1s if not self._flag(item, "disabled")]
+        for element in phase1s:
+            name = self._text(element, "./descr") or f"phase1 {self._text(element, './ikeid') or len(tunnels) + 1}"
+            peer = self._text(element, "./remote-gateway")
+            if not peer and self._flag(element, "mobile"):
+                peer = "remote-access"
+            tunnels.append(VpnConfiguration(name=name, enabled=not self._flag(element, "disabled"), peer=peer))
+        chosen = (enabled or phase1s or [None])[0]
+        if chosen is None:
+            return tunnels, crypto
+        proposal = chosen.find("./encryption/item")
+        source = proposal if proposal is not None else chosen
+        iketype = (self._text(chosen, "./iketype") or "").lower()
+        lifetime = self._text(chosen, "./lifetime")
+        crypto.ike_version = iketype or None
+        crypto.phase1_encryption = self._cipher(source.find("./encryption-algorithm"))
+        crypto.phase1_hash = self._text(source, "./hash-algorithm")
+        crypto.phase1_dh_group = self._text(source, "./dhgroup")
+        crypto.phase1_lifetime_seconds = int(lifetime) if (lifetime or "").isdigit() else None
+        ikeid = self._text(chosen, "./ikeid")
+        phase2 = next(
+            (item for item in root.findall("./ipsec/phase2")
+             if self._text(item, "./ikeid") == ikeid and not self._flag(item, "disabled")),
+            None,
+        )
+        if phase2 is not None:
+            crypto.phase2_encryption = self._cipher(phase2.find("./encryption-algorithm-option"))
+            crypto.phase2_hash = self._text(phase2, "./hash-algorithm-option")
+            group = self._text(phase2, "./pfsgroup")
+            if group is not None:
+                crypto.pfs_enabled = group != "0"
+                crypto.phase2_dh_group = group if group != "0" else None
+        return tunnels, crypto
+
+    def _cipher(self, element: ET.Element | None) -> str | None:
+        """``<name>aes</name><keylen>256</keylen>`` as ``aes256``.
+
+        The GCM variants are named for their ICV length (``aes128gcm``) and
+        state the key size in ``<keylen>`` like CBC does, so the key size is
+        what is reported; the baseline judges cipher strength by it.
+        """
+        if element is None:
+            return None
+        name = (self._text(element, "./name") or "").lower()
+        keylen = self._text(element, "./keylen")
+        if name.startswith("aes") and (keylen or "").isdigit():
+            return f"aes{keylen}"
+        return name or None
 
     def _local_users(self, root: ET.Element) -> list[LocalUser]:
         """Read local accounts and the privilege each one carries.

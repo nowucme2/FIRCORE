@@ -55,6 +55,12 @@ class VpnCryptoBaselineCheck(DeterministicCheck):
     #: and SHA-384 -- the MUST and SHOULD of that RFC -- were reported weak.
     _APPROVED_HASHES = frozenset({"sha256", "sha384", "sha512", "sha2256", "sha2384", "sha2512"})
 
+    #: AES-256 in the spellings platforms write, with the mode suffix PAN-OS
+    #: adds (``aes-256-cbc``, ``aes-256-gcm``).  Matching the bare
+    #: ``AES-256`` string reported a PAN-OS XML export using AES-256 as below
+    #: the AES-256 baseline.
+    _APPROVED_CIPHERS = frozenset({"aes256", "aes512", "aes256cbc", "aes256gcm", "aes256gcm16", "aes256ctr"})
+
     #: 24 hours. The gate was `!= 28800`, which flagged a *shorter* lifetime
     #: -- a stronger setting -- as readily as a longer one.
     _MAX_PHASE1_LIFETIME = 86400
@@ -98,7 +104,7 @@ class VpnCryptoBaselineCheck(DeterministicCheck):
             labels.append("IKE version")
         # AES-256 (and stronger approved suites) is the normal baseline; the
         # previous AES-512-only gate incorrectly flagged standard AES-256.
-        if crypto.phase1_encryption and crypto.phase1_encryption.upper() not in {"AES-256", "AES256", "AES-512", "AES512"}:
+        if crypto.phase1_encryption and self._normalise(crypto.phase1_encryption) not in self._APPROVED_CIPHERS:
             issues.append(f"phase 1 encryption is {crypto.phase1_encryption}")
             labels.append("encryption")
         if crypto.phase1_hash and self._normalise(crypto.phase1_hash) not in self._APPROVED_HASHES:

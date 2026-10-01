@@ -36,6 +36,41 @@ _ACE_PERMITS = {"permit", "trust"}
 #: device export -- on the entries it generates for deny and trust rules.
 _ACE_LOGGING = {"log", "event-log"}
 
+#: Keywords whose next token is a name, so a value that happens to read
+#: ``inactive`` (an object called that) is not the entry's own keyword.
+_ACE_NAMED_OPERANDS = {
+    "host", "object", "object-group", "time-range", "interface", "ifc", "user",
+    "user-group", "object-group-user", "object-group-security", "security-group",
+    "eq", "neq", "lt", "gt", "range", "rule-id",
+}
+
+
+def _ace_inactive(lowered: list[str]) -> bool:
+    """Whether an access-list entry carries the ASA ``inactive`` keyword.
+
+    The ASA writes the keyword at the *end* of the entry (``access-list A
+    extended permit ip any any log inactive``).  The reader checked whether
+    the line started with it, which no ASA line does, so every switched-off
+    entry was assessed as live and the disabled-rule controls never fired.
+    """
+    action = next((i for i, token in enumerate(lowered) if token in _ACE_ACTIONS), -1)
+    if action < 0:
+        return False
+    return any(
+        token == "inactive" and lowered[index - 1] not in _ACE_NAMED_OPERANDS
+        for index, token in enumerate(lowered)
+        if index > action + 1
+    )
+
+
+def _ace_time_range(tokens: list[str]) -> str | None:
+    """The ``time-range NAME`` an access-list entry is limited to, if any."""
+    lowered = [token.lower() for token in tokens]
+    for index, token in enumerate(lowered[:-1]):
+        if token == "time-range":
+            return tokens[index + 1]
+    return None
+
 
 class HeuristicParser(VendorParser):
     vendor = FirewallVendor.UNKNOWN
@@ -1015,6 +1050,8 @@ class HeuristicParser(VendorParser):
                 services=["any"],
                 action=action,
                 logging_enabled=bool(_ACE_LOGGING.intersection(lowered)),
+                disabled=_ace_inactive(lowered),
+                schedule=_ace_time_range(tokens),
                 raw=line,
             )
         entry = self._ace_fields(tokens)
@@ -1039,7 +1076,8 @@ class HeuristicParser(VendorParser):
             services=[service],
             action=action,
             logging_enabled=bool(_ACE_LOGGING.intersection(lowered)),
-            disabled=line.lower().startswith("inactive"),
+            disabled=_ace_inactive(lowered),
+            schedule=_ace_time_range(tokens),
             raw=line,
         )
 

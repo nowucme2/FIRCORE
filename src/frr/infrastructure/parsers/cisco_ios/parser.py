@@ -49,6 +49,8 @@ class CiscoIosParser(CiscoAsaParser):
         re.compile(r"^\s*switchname\s+\S+", re.IGNORECASE | re.MULTILINE),
     )
 
+    _ASA_PLATFORM = False
+
     def __init__(self) -> None:
         super().__init__()
         self.vendor = FirewallVendor.CISCO_IOS
@@ -146,7 +148,7 @@ class CiscoIosParser(CiscoAsaParser):
             context.layer2.spanning_tree_capable = True
             self._parse_layer2_settings(context, config_text)
             self._parse_nxos_interfaces(context, config_text)
-            self._annotate_password_hashes(context, config_text)
+            self._annotate_password_hashes(context, config_text, is_nxos)
             self._parse_admin_lines(context, config_text)
             self._parse_device_services(context, config_text)
             context.platform_default_states = [
@@ -291,13 +293,17 @@ class CiscoIosParser(CiscoAsaParser):
 
     #: ``username NAME password 5 $5$...`` (NX-OS) and ``username NAME secret 9
     #: $9$...`` / ``password 7 0205065E`` (IOS).  The digit is Cisco's algorithm
-    #: type, and it is the whole finding: type 7 is reversible by design and
-    #: type 5 is unsalted MD5.
+    #: type, and it is the whole finding: type 7 is reversible by design and,
+    #: on IOS, type 5 is MD5-crypt.  On NX-OS type 5 is SHA-256-crypt (the hash
+    #: itself starts ``$5$``), so the same digit is not the same weakness.
+    #: IOS commonly writes the privilege first: ``username x privilege 15
+    #: secret 5 ...``.  Requiring the secret straight after the name read that
+    #: form -- the usual one -- as stating no algorithm at all.
     _HASHED_SECRET = re.compile(
-        r"^username\s+(\S+)\s+(?:password|secret)\s+(\d+)\s+\S", re.IGNORECASE
+        r"^username\s+(\S+)(?:\s+privilege\s+\d+)?\s+(?:password|secret)\s+(\d+)\s+\S", re.IGNORECASE
     )
     _PLAIN_SECRET = re.compile(
-        r"^username\s+(\S+)\s+(?:password|secret)\s+(?!\d+\s)\S", re.IGNORECASE
+        r"^username\s+(\S+)(?:\s+privilege\s+\d+)?\s+(?:password|secret)\s+(?!\d+\s)\S", re.IGNORECASE
     )
     _ROLE = re.compile(r"\brole\s+(\S+)", re.IGNORECASE)
 
@@ -309,8 +315,12 @@ class CiscoIosParser(CiscoAsaParser):
         "9": "type9",
     }
 
+    _HASH_VALUE = re.compile(
+        r"^username\s+\S+(?:\s+privilege\s+\d+)?\s+(?:password|secret)\s+\d+\s+(\S+)", re.IGNORECASE
+    )
+
     def _annotate_password_hashes(
-        self, model: CommonFirewallModel, config_text: str
+        self, model: CommonFirewallModel, config_text: str, is_nxos: bool = False
     ) -> None:
         users = {user.name: user for user in model.local_users}
         for raw in config_text.splitlines():
@@ -322,6 +332,14 @@ class CiscoIosParser(CiscoAsaParser):
                     user.password_hash_type = self._HASH_NAMES.get(
                         hashed.group(2), f"type{hashed.group(2)}"
                     )
+                    value = self._HASH_VALUE.match(line)
+                    crypt = value.group(1) if value else ""
+                    # The crypt prefix names the algorithm outright; the
+                    # platform decides only when the hash does not say.
+                    if hashed.group(2) == "5" and (
+                        crypt.startswith("$5$") or (is_nxos and not crypt.startswith("$1$"))
+                    ):
+                        user.password_hash_type = "sha256"
             elif self._PLAIN_SECRET.match(line):
                 user = users.get(self._PLAIN_SECRET.match(line).group(1))
                 if user is not None and user.password_hash_type is None:
@@ -395,12 +413,15 @@ class CiscoIosParser(CiscoAsaParser):
         r"^logging\s+(monitor|console|buffered|module|linecard)\s+(\d)\s*$", re.IGNORECASE
     )
     _SYSLOG_LEVEL = re.compile(r"^logging\s+level\s+(\S+)\s+(\d)\s*$", re.IGNORECASE)
-    _DOMAIN_LOOKUP = re.compile(r"^(no\s+)?ip\s+domain-lookup\s*$", re.IGNORECASE)
+    #: ``ip domain-lookup`` and the IOS-XE 16+ spelling ``ip domain lookup``.
+    _DOMAIN_LOOKUP = re.compile(r"^(no\s+)?ip\s+domain[-\s]lookup\s*$", re.IGNORECASE)
 
     def _parse_device_services(self, model: CommonFirewallModel, config_text: str) -> None:
         authenticated: list[str] = []
         unprivate: list[str] = []
-        severities: dict[str, int] = {}
+        # ``logging trap|buffered|console|monitor`` were read by the shared
+        # Cisco reader, by level name or number; this adds the NX-OS forms.
+        severities: dict[str, int] = dict(model.syslog.severities)
         for raw in config_text.splitlines():
             line = raw.strip()
             server = self._NTP_SERVER.match(line)

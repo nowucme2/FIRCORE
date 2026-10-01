@@ -117,57 +117,83 @@ class ShadowedSecurityPolicyCheck(DeterministicCheck):
             return []
         findings: list[Finding] = []
         enabled = [policy for policy in model.security_policies if not policy.disabled]
-        for index, policy in enumerate(enabled):
-            for previous in enabled[:index]:
-                if not self._same_evaluation_domain(previous, policy):
-                    continue
-                if previous.action != policy.action:
-                    continue
+        # Only an earlier rule in the same evaluation domain with the same action
+        # can shadow, and only one holding every value of the later rule (or
+        # `any`) in each dimension. Indexing earlier rules by value finds those
+        # few candidates instead of comparing every pair -- on a 38,771-rule
+        # export the pairwise loop ran for hours. Candidates are still tried in
+        # rule order, so the shadowing rule named is the same one as before.
+        groups: dict[tuple, _ShadowIndex] = {}
+        for policy in enabled:
+            index = groups.setdefault(
+                (policy.rulebase_name, policy.attached_interface, policy.direction, policy.vrf, policy.action),
+                _ShadowIndex(),
+            )
+            dimensions = [self._lowered(values) for values in (policy.sources, policy.destinations, policy.services)]
+            for previous in index.candidates(dimensions):
                 if not qualifier_relation(previous, policy)[1]:
                     continue
-                if self._covers(previous.sources, policy.sources) and self._covers(
-                    previous.destinations, policy.destinations
-                ) and self._covers(previous.services, policy.services):
-                    findings.append(
-                        self.finding(
-                            finding_id=f"{self.id}:{policy.id}",
-                            evidence=[
-                                Evidence(
-                                    location=policy.id,
-                                    detail=f"Earlier policy {previous.name} covers this traffic.",
-                                )
-                            ],
-                            title_values={"policy_name": policy.name},
-                        )
+                findings.append(
+                    self.finding(
+                        finding_id=f"{self.id}:{policy.id}",
+                        evidence=[
+                            Evidence(
+                                location=policy.id,
+                                detail=f"Earlier policy {previous.name} covers this traffic.",
+                            )
+                        ],
+                        title_values={"policy_name": policy.name},
                     )
-                    break
+                )
+                break
+            index.add(policy, dimensions)
         return findings
 
-    def _same_evaluation_domain(self, earlier, later) -> bool:
-        earlier_scope = (
-            earlier.rulebase_name,
-            earlier.attached_interface,
-            earlier.direction,
-            earlier.vrf,
-        )
-        later_scope = (
-            later.rulebase_name,
-            later.attached_interface,
-            later.direction,
-            later.vrf,
-        )
-        if any(earlier_scope) or any(later_scope):
-            return earlier_scope == later_scope
-        return True
+    @staticmethod
+    def _lowered(values: list[str]) -> frozenset[str]:
+        return frozenset(value.lower() for value in values)
 
-    def _covers(self, earlier: list[str], later: list[str]) -> bool:
-        earlier_values = {value.lower() for value in earlier}
-        later_values = {value.lower() for value in later}
-        if not earlier_values or "any" in earlier_values:
-            return True
-        if not later_values:
-            return False
-        return later_values.issubset(earlier_values)
+
+class _ShadowIndex:
+    """Earlier rules of one evaluation domain, indexed by the values they hold.
+
+    An earlier rule covers a later one in a dimension when it is empty or
+    `any` there, or holds every value the later rule holds (an empty later
+    dimension -- any -- is covered only by an empty or `any` earlier one).
+    """
+
+    def __init__(self) -> None:
+        self.policies: list = []
+        self.wild: list[set[int]] = [set(), set(), set()]
+        self.by_value: list[dict[str, set[int]]] = [{}, {}, {}]
+
+    def add(self, policy, dimensions: list[frozenset[str]]) -> None:
+        position = len(self.policies)
+        self.policies.append(policy)
+        for dimension, values in enumerate(dimensions):
+            if not values or "any" in values:
+                self.wild[dimension].add(position)
+            else:
+                for value in values:
+                    self.by_value[dimension].setdefault(value, set()).add(position)
+
+    def _covering(self, dimension: int, values: frozenset[str]) -> set[int]:
+        if not values:
+            return set(self.wild[dimension])
+        postings = [self.by_value[dimension].get(value, set()) for value in values]
+        holding = set.intersection(*sorted(postings, key=len)) if postings else set()
+        return holding | self.wild[dimension]
+
+    def candidates(self, dimensions: list[frozenset[str]]):
+        if not self.policies:
+            return []
+        found = None
+        for dimension in sorted(range(3), key=lambda d: len(dimensions[d])):
+            covering = self._covering(dimension, dimensions[dimension])
+            found = covering if found is None else found & covering
+            if not found:
+                return []
+        return [self.policies[position] for position in sorted(found)]
 
 
 class NoFilteringRulesCheck(DeterministicCheck):
@@ -345,7 +371,14 @@ class NatPolicyReviewCheck(DeterministicCheck):
                         f"translation and need an exposure review: {detail}.",
                     )
                 ],
-                target_values={"attribution_confidence": "confirmed"},
+                # The catalog title belongs to the reachability engine's
+                # uncorrelated-translation finding, which shares this id. This
+                # listing reviews every translation, matched or not, so under
+                # that title a VIP the rule names read as "not matched".
+                target_values={
+                    "attribution_confidence": "confirmed",
+                    "title": "NAT translations need an exposure review",
+                },
             )
         ]
 

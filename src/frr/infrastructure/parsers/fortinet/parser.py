@@ -172,6 +172,16 @@ class FortinetParser(VendorParser):
                 is_virtual=False,
             )
 
+        if len(contexts) > 1:
+            # Interfaces are declared once, in the global scope, while zones
+            # and rules live in each VDOM; the global context alone sees
+            # neither, so every port there would read as governed by nothing.
+            self._assign_interface_zones(
+                contexts[0],
+                [zone for context in contexts for zone in context.zone_details],
+                [policy for context in contexts for policy in context.security_policies],
+            )
+
         # Read across the whole export: the admin account is in `config global`
         # and its servers in the management VDOM, so no one context holds both.
         # It belongs to the context that answers for the appliance.
@@ -259,16 +269,48 @@ class FortinetParser(VendorParser):
             nat_policies=self._parse_nat_policies(lines),
         )
         model.zone_details = self._parse_zones(lines)
-        for zone in model.zone_details:
+        self._assign_interface_zones(model, model.zone_details, policies)
+        return model
+
+    def _assign_interface_zones(
+        self,
+        model: CommonFirewallModel,
+        zone_details: list[NetworkZone],
+        policies: list[SecurityPolicy],
+    ) -> None:
+        """Give each interface the security zone a FortiGate rule knows it by.
+
+        The zone used to be the interface's ``set vdom`` -- ``root`` on every
+        port of a single-VDOM device -- so every interface "had a zone" and
+        the zone and VLAN controls could never find one that did not.  A VDOM
+        is the context the interface belongs to, not a policy boundary.
+
+        On FortiOS a rule names either a ``config system zone`` or the
+        interface itself.  So a zone member takes its zone's name; an
+        interface a live rule names directly (or that a ``srcintf any`` rule
+        covers) is its own zone; and an interface that neither a zone nor a
+        rule names is left without one, because no policy governs it.
+        ``set role`` is a GUI label and filters nothing, so it is not used.
+        """
+        membership: dict[str, str] = {}
+        for zone in zone_details:
             for member in zone.other_services:
-                for interface in interfaces:
-                    if interface.name == member and not interface.zone:
-                        interface.zone = zone.name
+                membership.setdefault(member, zone.name)
+        named = {
+            value
+            for policy in policies
+            if not policy.disabled
+            for value in [*policy.source_zones, *policy.destination_zones]
+        }
+        covers_all = "any" in {value.lower() for value in named}
+        for interface in model.interfaces:
+            interface.zone = membership.get(interface.name) or (
+                interface.name if covers_all or interface.name in named else None
+            )
         model.zones = sorted(
-            {interface.zone for interface in interfaces if interface.zone}
+            {interface.zone for interface in model.interfaces if interface.zone}
             | {zone.name for zone in model.zone_details}
         )
-        return model
 
     def _parse_logging_settings(self, lines: list[str], policies: list[SecurityPolicy]) -> LoggingSettings:
         """Where the device actually sends its logs.
@@ -368,10 +410,33 @@ class FortinetParser(VendorParser):
                     # ``intrazone deny`` is the security-relevant setting on a
                     # FortiGate zone; the members are what it groups.
                     admin_services=[self._setting(block, "intrazone") or "allow"],
-                    other_services=self._setting_values(block, "interface"),
+                    other_services=self._zone_members(block),
                 )
             )
         return zones
+
+    def _zone_members(self, block: list[str]) -> list[str]:
+        """The interfaces a zone holds once every membership statement applies.
+
+        FortiOS accepts ``set``/``select`` (replace the list), ``append``
+        (add to it) and ``unselect`` (remove from it).  Only the first
+        ``set interface`` was read, so a zone built with ``append`` lost
+        members and those interfaces were reported as belonging to no zone.
+        """
+        members: list[str] = []
+        for line in block:
+            words = line.split(maxsplit=2)
+            if len(words) < 3 or words[1].lower() != "interface":
+                continue
+            verb = words[0].lower()
+            values = self._values(words[2])
+            if verb in {"set", "select"}:
+                members = list(values)
+            elif verb == "append":
+                members.extend(value for value in values if value not in members)
+            elif verb == "unselect":
+                members = [value for value in members if value not in values]
+        return members
 
     def _parse_nat_policies(self, lines: list[str]) -> list[NatPolicy]:
         """Virtual IPs and central SNAT, including the forms with no ``extip``.
@@ -714,7 +779,6 @@ class FortinetParser(VendorParser):
         interfaces: list[Interface] = []
         for name, block in self._config_edit_blocks(lines, "config system interface"):
             ip = self._setting(block, "ip")
-            zone = self._setting(block, "vdom") or self._setting(block, "role")
             status = (self._setting(block, "status") or "up").lower()
             allowaccess = self._setting_values(block, "allowaccess")
             vlan_text = self._setting(block, "vlanid")
@@ -731,7 +795,9 @@ class FortinetParser(VendorParser):
             interfaces.append(
                 Interface(
                     name=name or f"interface-{len(interfaces) + 1}",
-                    zone=zone,
+                    # Assigned from zone membership and the rules once both are
+                    # read; see ``_assign_interface_zones``.
+                    zone=None,
                     ip_address=ip,
                     enabled=status not in {"down", "disable", "disabled"},
                     management_services=[service.lower() for service in allowaccess],
@@ -744,18 +810,53 @@ class FortinetParser(VendorParser):
             )
         return interfaces
 
+    _ADDRESS_MASK = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3})\s+(\d{1,3}(?:\.\d{1,3}){3})$")
+
+    @classmethod
+    def _cidr(cls, value: str | None) -> str | None:
+        """``10.0.0.0 255.255.255.0`` as ``10.0.0.0/24``.
+
+        FortiOS exports every subnet, route and trusted host as an address and
+        a dotted mask.  The reachability matcher, the NAT index and the route
+        lookup parse values with ``ip_network``, which reads neither the pair
+        nor its text, so a route only ever matched a value spelt identically:
+        REACH-001 almost never fired on a FortiGate and NAT overlap compared
+        strings.  The proof line still quotes the configuration as written;
+        only the model value is normalised.  A non-contiguous mask, which no
+        prefix length can express, is kept as written.
+        """
+        if not value:
+            return value
+        match = cls._ADDRESS_MASK.match(value.strip())
+        if not match:
+            return value
+        try:
+            return str(ipaddress.IPv4Network(f"{match.group(1)}/{match.group(2)}", strict=False))
+        except ValueError:
+            return value
+
     def _address_range(self, block: list[str]) -> str | None:
         """``type iprange`` as ``start-end``, not as its first address.
 
         Keeping only ``start-ip`` turned a 375-object export of address ranges
         into 375 single hosts, so a rule admitting a whole range read as a rule
-        admitting one server and the range never appeared in the review.
+        admitting one server and the range never appeared in the review.  A
+        range that is exactly one network (``10.0.0.0-10.0.0.255``) is written
+        as that network, so the matchers that read only prefixes can use it.
         """
         start = self._setting(block, "start-ip")
         if not start:
             return None
         end = self._setting(block, "end-ip")
-        return f"{start}-{end}" if end and end != start else start
+        if not end or end == start:
+            return start
+        try:
+            networks = list(
+                ipaddress.summarize_address_range(ipaddress.ip_address(start), ipaddress.ip_address(end))
+            )
+        except (ValueError, TypeError):
+            networks = []
+        return str(networks[0]) if len(networks) == 1 else f"{start}-{end}"
 
     def _parse_address_objects(self, lines: list[str]) -> list[AddressObject]:
         objects: list[AddressObject] = []
@@ -770,7 +871,7 @@ class FortinetParser(VendorParser):
         blocks = [*ipv4, *[(name, block) for name, block in ipv6 if name not in taken]]
         for name, block in blocks:
             value = (
-                self._setting(block, "subnet")
+                self._cidr(self._setting(block, "subnet"))
                 or self._setting(block, "ip6")
                 or self._setting(block, "fqdn")
                 or self._address_range(block)
@@ -789,6 +890,18 @@ class FortinetParser(VendorParser):
                         else f"Address not extracted{f' (type {kind})' if kind else ''}"
                     )
                 objects.append(AddressObject(name=name, value=value))
+        # A FortiGate rule publishes a server by naming the virtual IP as its
+        # destination (``set dstaddr "VIP-WEB"``).  The VIP is not in
+        # ``config firewall address``, so the name resolved to nothing: the
+        # path could not reach the NAT that translates it, nor the route to the
+        # mapped server.  What the rule matches is the external address.
+        taken = {item.name for item in objects}
+        for section in ("config firewall vip", "config firewall vip6"):
+            for name, block in self._config_edit_blocks(lines, section):
+                external = self._setting(block, "extip")
+                if name and external and name not in taken:
+                    taken.add(name)
+                    objects.append(AddressObject(name=name, value=external))
         return objects
 
     def _parse_object_groups(self, lines: list[str]) -> list[ObjectGroup]:
@@ -914,7 +1027,7 @@ class FortinetParser(VendorParser):
         routes: list[Route] = []
         for section in ("config router static", "config router static6"):
             for _, block in self._config_edit_blocks(lines, section):
-                destination = self._setting(block, "dst") or (
+                destination = self._cidr(self._setting(block, "dst")) or (
                     "::/0" if section.endswith("6") else "0.0.0.0/0"
                 )
                 routes.append(
@@ -954,15 +1067,31 @@ class FortinetParser(VendorParser):
                 services.add(daemon.group(1))
         return sorted(services)
 
+    _TRUSTHOST = re.compile(r"^set (ip6-)?trusthost\d+\s+(.+)$", re.IGNORECASE)
+    _UNSET_TRUSTHOSTS = {"0.0.0.0/0", "::/0", "::/0 ::/0"}
+
     def _parse_management_access(self, lines: list[str]) -> ManagementAccess:
+        """The sources each administrator may log in from.
+
+        FortiOS writes all ten ``trusthostN`` slots in a full export, and an
+        unused slot reads ``0.0.0.0 0.0.0.0``.  An administrator is restricted
+        only when some slot names a real network; when every slot is the zero
+        entry -- or none is written, which is the default -- the account
+        answers from anywhere.  The zero pair used to be kept verbatim, which
+        nothing recognised as "any", so an unrestricted administrator read as
+        restricted to a source called ``0.0.0.0 0.0.0.0``.
+        """
         sources: set[str] = set()
         for _, block in self._config_edit_blocks(lines, "config system admin"):
+            restricted: list[str] = []
             for line in block:
-                lowered = line.lower()
-                if lowered.startswith("set trusthost"):
-                    value = self._setting([line], lowered.split()[1])
-                    if value:
-                        sources.add(value)
+                match = self._TRUSTHOST.match(line.strip())
+                if not match:
+                    continue
+                value = self._cidr(" ".join(self._values(match.group(2))))
+                if value and value not in self._UNSET_TRUSTHOSTS:
+                    restricted.append(value)
+            sources.update(restricted or ["0.0.0.0/0"])
         return ManagementAccess(allowed_sources=sorted(sources))
 
     def _parse_snmp(self, lines: list[str]) -> SnmpSettings:
@@ -1213,7 +1342,10 @@ class FortinetParser(VendorParser):
         certificates: list[Certificate] = []
         for name, block in self._config_edit_blocks(lines, "config vpn certificate local"):
             issuer = self._setting(block, "issuer")
-            expires_on = self._setting(block, "valid-to") or self._setting(block, "range")
+            # ``set range global|vdom`` is the certificate's scope, not a date;
+            # read as one, every FortiGate certificate "had an expiry" and
+            # CERT-001 could never report one it could not date.
+            expires_on = self._setting(block, "valid-to")
             certificates.append(Certificate(name=name, issuer=issuer, expires_on=expires_on))
         return certificates
 
@@ -1267,9 +1399,13 @@ class FortinetParser(VendorParser):
         while an export with no block at all cannot settle the policy and must
         not be read as zero.  ``exported`` carries that distinction.
         """
+        # FortiOS writes the failed-login threshold in ``config system
+        # global``, not in the password policy; reading only the policy left
+        # AUTH-010 "not stated" on a device that states it.
+        global_lockout = self._global_number(lines, "admin-lockout-threshold")
         block = self._config_section(lines, "config system password-policy")
         if not block:
-            return PasswordPolicy(exported=False)
+            return PasswordPolicy(exported=False, lockout_threshold=global_lockout)
 
         def number(*names: str) -> int | None:
             for name in names:
@@ -1296,10 +1432,16 @@ class FortinetParser(VendorParser):
                 if (self._setting(block, "reuse-password") or "").strip().lower() == "enable"
                 else None
             ),
-            lockout_threshold=number("login-attempt", "admin-lockout-threshold"),
+            lockout_threshold=number("login-attempt", "admin-lockout-threshold")
+            if number("login-attempt", "admin-lockout-threshold") is not None
+            else global_lockout,
             expiry_days=self._password_expiry_days(lines),
             expiry_warning_days=self._password_expiry_warning_days(lines),
         )
+
+    def _global_number(self, lines: list[str], key: str) -> int | None:
+        value = (self._setting(self._config_section(lines, "config system global"), key) or "").strip()
+        return int(value) if value.isdigit() else None
 
     def _password_expiry_days(self, lines: list[str]) -> int | None:
         """Return the configured administrator password lifetime in days.

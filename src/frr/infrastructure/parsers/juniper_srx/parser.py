@@ -8,18 +8,21 @@ from frr.domain.common_model import (
     FirewallVendor,
     Interface,
     LocalUser,
+    LoggingSettings,
     ManagementAccess,
     NatPolicy,
     NetworkZone,
     NtpSettings,
     ObjectGroup,
     Route,
+    ScheduleObject,
     ServiceObject,
     SnmpSettings,
     SystemSettings,
     VpnConfiguration,
     VpnCryptoSettings,
 )
+from frr.infrastructure.parsers.base import config_hash
 from frr.infrastructure.parsers.generic import HeuristicParser
 
 
@@ -28,28 +31,55 @@ def flatten_junos_braces(config_text: str) -> str:
 
     Junos is exported either as ``set`` commands or as the nested brace form
     ``show configuration`` prints. Only the first was understood.
+
+    A statement marked ``inactive:`` is written out as its ``set`` lines
+    followed by a ``deactivate`` line, which is exactly what ``show
+    configuration | display set`` prints for it.  Stripping the marker made a
+    deactivated policy read as a live one, so the disabled-rule controls could
+    never fire on a brace-form export.
     """
     statements: list[str] = []
     path: list[str] = []
+    #: Depth at which a ``delete:`` block began; nothing inside it is config.
+    deleted_at: int | None = None
     for raw in config_text.splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or line.startswith("/*"):
             continue
-        if line.startswith("inactive:"):
-            line = line[len("inactive:") :].strip()
+        # ``## SECRET-DATA`` trails the statement it annotates, so the line
+        # ends in the comment rather than the semicolon and the password,
+        # SNMP or RADIUS secret it carries was dropped.
+        line = re.sub(r";\s*##.*$", ";", line)
+        inactive = False
+        deleted = False
+        while True:
+            prefix = re.match(r"^(inactive|protect|replace|delete):\s*", line)
+            if not prefix:
+                break
+            inactive = inactive or prefix.group(1) == "inactive"
+            deleted = deleted or prefix.group(1) == "delete"
+            line = line[prefix.end() :]
         if line in {"}", "};"}:
             if path:
                 path.pop()
+            if deleted_at is not None and len(path) < deleted_at:
+                deleted_at = None
             continue
         if line.endswith("{"):
             head = line[:-1].strip()
             if head:
                 path.append(head)
+                if deleted and deleted_at is None:
+                    deleted_at = len(path)
+                if inactive and deleted_at is None:
+                    statements.append("deactivate " + " ".join(path))
             continue
         if line.endswith(";"):
             leaf = line[:-1].strip()
-            if leaf:
+            if leaf and not deleted and deleted_at is None:
                 statements.append("set " + " ".join([*path, leaf]))
+                if inactive:
+                    statements.append("deactivate " + " ".join([*path, leaf]))
     return "\n".join(statements)
 
 
@@ -58,6 +88,70 @@ _POLICY_DECLARATION = re.compile(
     r"(?:global\s+)?policy\s+(\S+)",
     re.IGNORECASE,
 )
+
+
+def _statement_tokens(line: str) -> tuple[str, ...]:
+    return tuple(token.strip('"') for token in line.split())
+
+
+def apply_junos_deactivation(config_text: str) -> tuple[str, set[tuple[str | None, str | None, str]]]:
+    """Drop deactivated statements and name the security policies they disable.
+
+    ``deactivate <path>`` keeps a statement in the configuration but tells
+    Junos to ignore it, and the ``set`` lines it covers stay in the export.
+    Reading them as live config reported deactivated syslog hosts, users and
+    services as running, and a deactivated policy as one that passes traffic.
+
+    A policy is the exception: it is kept and returned as disabled, because a
+    disabled rule is itself a finding (``FRR-POLICY-004``) and what it would
+    permit if switched back on is another (``FRR-POLICY-019``).  Deactivating
+    only part of a policy, such as its ``then log``, drops that statement and
+    leaves the rule live.
+    """
+    deactivated: set[tuple[str, ...]] = set()
+    for raw in config_text.splitlines():
+        tokens = _statement_tokens(raw.strip())
+        if len(tokens) < 2:
+            continue
+        verb = tokens[0].lower()
+        if verb == "deactivate":
+            deactivated.add(tokens[1:])
+        elif verb == "activate":
+            deactivated.discard(tokens[1:])
+    if not deactivated:
+        return config_text, set()
+
+    def covered(tokens: tuple[str, ...]) -> tuple[str, ...] | None:
+        for length in range(1, len(tokens) + 1):
+            if tokens[:length] in deactivated:
+                return tokens[:length]
+        return None
+
+    kept: list[str] = []
+    disabled: set[tuple[str | None, str | None, str]] = set()
+    for raw in config_text.splitlines():
+        line = raw.strip()
+        tokens = _statement_tokens(line)
+        if tokens and tokens[0].lower() in {"deactivate", "activate"}:
+            continue
+        if not tokens or tokens[0].lower() != "set":
+            kept.append(raw)
+            continue
+        prefix = covered(tokens[1:])
+        if prefix is None:
+            kept.append(raw)
+            continue
+        match = _POLICY_DECLARATION.match(line)
+        if match is None:
+            continue
+        # The tokens that name the rule: ``security policies [from-zone A
+        # to-zone B | global] policy NAME``.  A deactivation at or above that
+        # depth switches the whole rule off.
+        rule_depth = len(_statement_tokens(match.group(0))) - 1
+        if len(prefix) <= rule_depth:
+            disabled.add((match.group(1), match.group(2), match.group(3).strip('"')))
+            kept.append(raw)
+    return "\n".join(kept), disabled
 
 
 def count_junos_policies(config_text: str, pattern: re.Pattern[str] | None = None) -> int | None:
@@ -131,8 +225,12 @@ class JuniperSrxParser(HeuristicParser):
     def parse(self, config_text: str) -> CommonFirewallModel:
         if not re.search(r"^\s*set\s", config_text, re.MULTILINE) and "{" in config_text:
             config_text = flatten_junos_braces(config_text)
+        source_hash = config_hash(config_text)
+        config_text, disabled_rules = apply_junos_deactivation(config_text)
         model = super().parse(config_text)
+        model.raw_config_hash = source_hash
         lines = [line.strip() for line in config_text.splitlines() if line.strip()]
+        self._mark_disabled_policies(model, disabled_rules)
         self._apply_junos_inventory(model, lines)
         model.device_name = self._hostname(config_text) or model.device_name
         model.device_type = "Juniper SRX Firewall"
@@ -156,7 +254,280 @@ class JuniperSrxParser(HeuristicParser):
         model.service_objects = services
         if application_sets:
             model.object_groups = [*model.object_groups, *application_sets]
+        model.schedules = self._schedulers(lines)
+        self._attach_policy_schedulers(model, lines)
+        model.logging = self._logging_settings(lines, model.logging)
+        model.syslog.severities = self._syslog_severities(lines)
+        model.snmp.v3_targets_without_privacy = self._snmp_v3_weak_targets(lines)
+        model.management_access = self._loopback_filter_sources(lines, model.management_access)
         return model
+
+    @staticmethod
+    def _mark_disabled_policies(
+        model: CommonFirewallModel, disabled: set[tuple[str | None, str | None, str]]
+    ) -> None:
+        if not disabled:
+            return
+        for policy in model.security_policies:
+            key = (
+                policy.source_zones[0] if policy.source_zones else None,
+                policy.destination_zones[0] if policy.destination_zones else None,
+                policy.name,
+            )
+            if key in disabled:
+                policy.disabled = True
+
+    #: ``set schedulers scheduler NAME start-date 2024-01-01.00:00 stop-date ...``
+    #: and the per-day windows beside it.  ``class-of-service schedulers`` is
+    #: queueing, not time, and is deliberately not matched.
+    _SCHEDULER = re.compile(r"^set\s+schedulers\s+scheduler\s+(\S+)\s+(.*)$", re.IGNORECASE)
+    _WEEKDAYS = ("daily", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+    def _schedulers(self, lines: list[str]) -> list[ScheduleObject]:
+        """Read the time windows a policy can be limited to.
+
+        Schedules were read only for FortiGate and Sophos, so an SRX policy
+        bound to a scheduler whose stop date has passed -- a rule that matches
+        nothing yet reads as live access -- was never reported.  A scheduler
+        with a stop date is recorded as one-time with its latest stop, since
+        once that passes the policy is inactive whatever its daily hours say.
+        """
+        found: dict[str, dict] = {}
+        for line in lines:
+            match = self._SCHEDULER.match(line)
+            if not match:
+                continue
+            name = match.group(1).strip('"')
+            tokens = match.group(2).split()
+            lowered = [token.lower() for token in tokens]
+            entry = found.setdefault(name, {"start": [], "end": [], "days": []})
+            start = self._token_after(tokens, lowered, "start-date")
+            stop = self._token_after(tokens, lowered, "stop-date")
+            if start:
+                entry["start"].append(self._junos_stamp(start))
+            if stop:
+                entry["end"].append(self._junos_stamp(stop))
+            if lowered and lowered[0] in self._WEEKDAYS and "exclude" not in lowered:
+                if lowered[0] not in entry["days"]:
+                    entry["days"].append(lowered[0])
+        schedules: list[ScheduleObject] = []
+        for name, entry in found.items():
+            ends = [stamp for stamp in entry["end"] if stamp]
+            if ends:
+                starts = [stamp for stamp in entry["start"] if stamp]
+                schedules.append(ScheduleObject(
+                    name=name, kind="onetime", start=min(starts) if starts else None,
+                    end=max(ends), days=entry["days"],
+                ))
+            else:
+                schedules.append(ScheduleObject(name=name, kind="recurring", days=entry["days"]))
+        return schedules
+
+    @staticmethod
+    def _junos_stamp(text: str) -> str | None:
+        # Junos writes ``YYYY-MM-DD.hh:mm``; the model holds ``YYYY-MM-DD HH:MM``.
+        match = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:\.(\d{1,2}):(\d{2}))?", text.strip('"'))
+        if not match:
+            return None
+        year, month, day, hour, minute = match.groups()
+        return f"{year}-{int(month):02d}-{int(day):02d} {int(hour or 0):02d}:{minute or '00'}"
+
+    def _attach_policy_schedulers(self, model: CommonFirewallModel, lines: list[str]) -> None:
+        bound: dict[tuple[str | None, str | None, str], str] = {}
+        for line in lines:
+            match = self._JUNOS_POLICY.match(line)
+            if not match:
+                continue
+            scheduler = re.search(r"\bscheduler-name\s+(\S+)", line[match.end():], re.IGNORECASE)
+            if scheduler:
+                bound[(match.group(1), match.group(2), match.group(3).strip('"'))] = scheduler.group(1).strip('"')
+        if not bound:
+            return
+        for policy in model.security_policies:
+            key = (
+                policy.source_zones[0] if policy.source_zones else None,
+                policy.destination_zones[0] if policy.destination_zones else None,
+                policy.name,
+            )
+            if key in bound:
+                policy.schedule = bound[key]
+
+    def _logging_settings(self, lines: list[str], existing: LoggingSettings) -> LoggingSettings:
+        """Where the device sends its logs off the box.
+
+        ``set system syslog host`` matched none of the logging patterns the
+        shared parser knows, so ``FRR-LOG-002`` reported every SRX as having no
+        log destination.  The SRX's traffic-log streams (``security log stream
+        NAME host``) are a second, separate destination.  Local files are not
+        counted: like the FortiGate parser, the control asks whether records
+        leave the device.
+        """
+        destinations: list[str] = []
+        for line in lines:
+            match = re.match(r"^set\s+system\s+syslog\s+host\s+(\S+)", line, re.IGNORECASE)
+            if match:
+                destinations.append(match.group(1).strip('"'))
+                continue
+            match = re.match(r"^set\s+security\s+log\s+stream\s+\S+\s+host\s+(\S+)", line, re.IGNORECASE)
+            if match and match.group(1).lower() not in {"port", "routing-instance"}:
+                destinations.append(match.group(1).strip('"'))
+        if not destinations:
+            return existing
+        return existing.model_copy(update={
+            "enabled": True,
+            "destinations": sorted(dict.fromkeys(destinations)),
+        })
+
+    #: Junos severity names on the 0 (emergency) to 7 scale the checks use.
+    #: ``any`` is every severity; ``none`` disables the facility and sets no level.
+    _SYSLOG_LEVELS = {
+        "emergency": 0, "alert": 1, "critical": 2, "error": 3,
+        "warning": 4, "notice": 5, "info": 6, "any": 7,
+    }
+    _SYSLOG_FACILITIES = frozenset({
+        "any", "authorization", "change-log", "conflict-log", "daemon", "dfc", "external",
+        "firewall", "ftp", "interactive-commands", "kernel", "ntp", "pfe", "security", "user",
+    })
+
+    def _syslog_severities(self, lines: list[str]) -> dict[str, int]:
+        """Severity each remote host and log file keeps, for ``FRR-LOG-003``.
+
+        A destination lists a level per facility; the most permissive one is
+        recorded, because authentication and configuration events reach the
+        destination if any facility carrying them is kept at that level.
+        ``user *`` terminal notification is not recorded: it is a message to
+        whoever is logged in, not a record, and the factory default of ``any
+        emergency`` would raise the control on nearly every SRX.
+        """
+        severities: dict[str, int] = {}
+        pattern = re.compile(r"^set\s+system\s+syslog\s+(host|file)\s+(\S+)\s+(\S+)\s+(\S+)\s*$", re.IGNORECASE)
+        for line in lines:
+            match = pattern.match(line)
+            if not match:
+                continue
+            kind, name, facility, level = (value.strip('"').lower() for value in match.groups())
+            if facility not in self._SYSLOG_FACILITIES or level not in self._SYSLOG_LEVELS:
+                continue
+            key = f"{kind} {name}"
+            severities[key] = max(severities.get(key, -1), self._SYSLOG_LEVELS[level])
+        return severities
+
+    def _snmp_v3_weak_targets(self, lines: list[str]) -> list[str]:
+        """v3 notification targets whose parameters are below ``privacy``.
+
+        ``target-parameters NAME parameters security-level`` takes ``none``,
+        ``authentication`` or ``privacy``; a ``target-address`` names the
+        manager and the parameters it is sent with.
+        """
+        levels: dict[str, str] = {}
+        target_params: dict[str, str] = {}
+        target_hosts: dict[str, str] = {}
+        for line in lines:
+            match = re.match(
+                r"^set\s+snmp\s+v3\s+target-parameters\s+(\S+)\s+parameters\s+security-level\s+(\S+)",
+                line, re.IGNORECASE,
+            )
+            if match:
+                levels[match.group(1).strip('"')] = match.group(2).lower()
+                continue
+            match = re.match(r"^set\s+snmp\s+v3\s+target-address\s+(\S+)\s+(address|target-parameters)\s+(\S+)",
+                             line, re.IGNORECASE)
+            if match:
+                store = target_hosts if match.group(2).lower() == "address" else target_params
+                store[match.group(1).strip('"')] = match.group(3).strip('"')
+        weak: set[str] = set()
+        referenced: set[str] = set()
+        for target, params in target_params.items():
+            referenced.add(params)
+            level = levels.get(params)
+            if level and level != "privacy":
+                weak.add(f"{target_hosts.get(target, target)} ({level})")
+        for params, level in levels.items():
+            if params not in referenced and level != "privacy":
+                weak.add(f"target-parameters {params} ({level})")
+        return sorted(weak)
+
+    #: Destination ports that make a loopback-filter term an administrative one.
+    _MANAGEMENT_PORTS = frozenset({"ssh", "22", "telnet", "23", "http", "80", "https", "443", "netconf", "830"})
+
+    def _loopback_filter_sources(self, lines: list[str], existing: ManagementAccess) -> ManagementAccess:
+        """Sources the routing-engine filter on ``lo0`` admits to management.
+
+        Junos restricts who may administer the device with a firewall filter
+        applied as input on the loopback, not with a per-service access list,
+        so no administrative source was ever extracted and ``FRR-MGMT-008`` --
+        a host list with a whole range beside it -- could not be assessed.  A
+        term counts when it accepts traffic to a management port, or accepts
+        TCP with no port at all; a term with no source condition admits
+        anyone and is recorded as ``any``.
+        """
+        applied: set[str] = set()
+        prefix_lists: dict[str, list[str]] = {}
+        for line in lines:
+            match = re.match(
+                r"^set\s+interfaces\s+lo0\s+unit\s+\S+\s+family\s+inet6?\s+filter\s+(?:input|input-list)\s+(.+)$",
+                line, re.IGNORECASE,
+            )
+            if match:
+                applied.update(token.strip('"[]') for token in match.group(1).split() if token.strip('"[]'))
+                continue
+            match = re.match(r"^set\s+policy-options\s+prefix-list\s+(\S+)\s+(\S+)\s*$", line, re.IGNORECASE)
+            if match and re.match(r"^[0-9a-fA-F:.]+(?:/\d+)?$", match.group(2)):
+                prefix_lists.setdefault(match.group(1).strip('"'), []).append(match.group(2))
+        if not applied:
+            return existing
+        terms: dict[tuple[str, str], dict] = {}
+        term_pattern = re.compile(
+            r"^set\s+firewall\s+(?:family\s+\S+\s+)?filter\s+(\S+)\s+term\s+(\S+)\s+(from|then)\s+(.*)$",
+            re.IGNORECASE,
+        )
+        for line in lines:
+            match = term_pattern.match(line)
+            if not match or match.group(1).strip('"') not in applied:
+                continue
+            term = terms.setdefault(
+                (match.group(1), match.group(2)),
+                {"sources": [], "ports": [], "protocols": [], "accept": False},
+            )
+            tokens = [token.strip('"[]') for token in match.group(4).split() if token.strip('"[]')]
+            if not tokens:
+                continue
+            keyword, values = tokens[0].lower(), tokens[1:]
+            if match.group(3).lower() == "then":
+                term["accept"] = term["accept"] or keyword == "accept"
+                continue
+            if "except" in [value.lower() for value in values]:
+                continue
+            if keyword in {"source-address", "address"}:
+                term["sources"].extend(values)
+            elif keyword in {"source-prefix-list", "prefix-list"}:
+                for name in values:
+                    term["sources"].extend(prefix_lists.get(name, [f"prefix-list {name}"]))
+            elif keyword in {"destination-port", "port"}:
+                term["ports"].extend(value.lower() for value in values)
+            elif keyword == "protocol":
+                term["protocols"].extend(value.lower() for value in values)
+        sources = set(existing.allowed_sources)
+        for term in terms.values():
+            if not term["accept"]:
+                continue
+            if term["ports"]:
+                if not self._MANAGEMENT_PORTS.intersection(term["ports"]):
+                    continue
+            elif term["protocols"] and "tcp" not in term["protocols"]:
+                continue
+            if not term["sources"]:
+                sources.add("any")
+                continue
+            for source in term["sources"]:
+                if "/" not in source and "." in source:
+                    source = f"{source}/32"
+                sources.add(source)
+        subnets = sorted({
+            source for source in sources
+            if re.match(r"^\d{1,3}(?:\.\d{1,3}){3}/(\d{1,2})$", source) and int(source.rsplit("/", 1)[1]) < 32
+        })
+        return existing.model_copy(update={"allowed_sources": sorted(sources), "subnet_sources": subnets})
 
     def _apply_junos_inventory(self, model: CommonFirewallModel, lines: list[str]) -> None:
         """Read the objects a Junos ``set`` configuration defines.
@@ -272,6 +643,12 @@ class JuniperSrxParser(HeuristicParser):
         re.IGNORECASE,
     )
 
+    #: Modular-crypt identifiers to the model's hash names.  ``$1$`` is
+    #: MD5-crypt -- the algorithm Cisco calls type 5 -- and was recorded as the
+    #: bare token "1", which no check recognised.
+    _CRYPT_NAMES = {"1": "md5", "5": "sha256", "6": "sha512"}
+    _REMOTE_METHODS = frozenset({"radius", "tacplus", "ldaps"})
+
     def _local_users(self, lines: list[str]) -> list[LocalUser]:
         """``set system login user NAME class|authentication|uid``.
 
@@ -292,16 +669,33 @@ class JuniperSrxParser(HeuristicParser):
                 user.privilege = value.strip('"') or None
             elif attribute == "authentication":
                 user.password_set = True
-                # Junos writes the hash inline and marks it ## SECRET-DATA;
-                # an export that carries it is an exported credential.
-                user.credentials_exported = "$" in value
-                user.password_hash_type = value.split("$")[1] if value.count("$") > 1 else None
-                user.authentication = "local"
+                if value.lower().startswith(("ssh-", "load-key-file")):
+                    # A public key is a credential whatever else the export
+                    # scrubbed; it does not make a password one way or the other.
+                    if user.password_hash_type is None:
+                        user.authentication = "key"
+                else:
+                    # Junos writes the hash inline and marks it ## SECRET-DATA;
+                    # an export that carries it is an exported credential.
+                    user.credentials_exported = "$" in value
+                    identifier = value.split("$")[1] if value.count("$") > 1 else None
+                    user.password_hash_type = (
+                        self._CRYPT_NAMES.get(identifier, identifier) if identifier else user.password_hash_type
+                    )
+                    user.authentication = "local"
+        # ``authentication-order [ radius password ]`` sends every login to the
+        # directory first.  An account with no local secret -- the usual
+        # template for remote users -- then authenticates remotely, and reading
+        # it as local reported it as a passwordless account (FRR-AUTH-003).
+        methods: list[str] = []
         for line in lines:
-            match = re.match(r"^set\s+system\s+authentication-order\s+(\S+)", line, re.IGNORECASE)
+            match = re.match(r"^set\s+system\s+authentication-order\s+(.+)$", line, re.IGNORECASE)
             if match:
-                for user in users.values():
-                    user.authentication = user.authentication or match.group(1).lower()
+                methods.extend(token.strip('"[]').lower() for token in match.group(1).split() if token.strip('"[]'))
+        if self._REMOTE_METHODS.intersection(methods):
+            for user in users.values():
+                if not user.password_set:
+                    user.authentication = "remote"
         return list(users.values())
 
     def _routes(self, lines: list[str]) -> list[Route]:
@@ -549,31 +943,108 @@ class JuniperSrxParser(HeuristicParser):
         )
 
     def _vpn_configuration(self, lines: list[str]) -> list[VpnConfiguration]:
-        names: set[str] = set()
-        peers: set[str] = set()
+        """One entry per ``security ipsec vpn``, with the peer of its own gateway.
+
+        Every tunnel was given the alphabetically first gateway address on the
+        device, so on a multi-site SRX all tunnels but one named the wrong
+        peer.  A tunnel reaches its peer through ``ike gateway NAME``, and a
+        gateway is either a fixed ``address`` or a ``dynamic`` identity for
+        dial-up peers.
+        """
+        vpn_gateway: dict[str, str | None] = {}
+        gateway_peer: dict[str, str] = {}
         for line in lines:
-            vpn_match = re.search(r"set\s+security\s+ipsec\s+vpn\s+(\S+)", line, re.IGNORECASE)
-            if vpn_match:
-                names.add(vpn_match.group(1).strip('"'))
-            peer_match = re.search(r"set\s+security\s+ike\s+gateway\s+\S+\s+address\s+(\S+)", line, re.IGNORECASE)
-            if peer_match:
-                peers.add(peer_match.group(1).strip('"'))
-        peer = sorted(peers)[0] if peers else None
-        return [VpnConfiguration(name=name, enabled=True, peer=peer) for name in sorted(names)]
+            match = re.match(r"^set\s+security\s+ipsec\s+vpn\s+(\S+)(?:\s+(.*))?$", line, re.IGNORECASE)
+            if match:
+                name = match.group(1).strip('"')
+                vpn_gateway.setdefault(name, None)
+                gateway = re.match(r"ike\s+gateway\s+(\S+)", match.group(2) or "", re.IGNORECASE)
+                if gateway:
+                    vpn_gateway[name] = gateway.group(1).strip('"')
+                continue
+            match = re.match(r"^set\s+security\s+ike\s+gateway\s+(\S+)\s+(address|dynamic)\s+(.*)$", line, re.IGNORECASE)
+            if match:
+                gateway, kind = match.group(1).strip('"'), match.group(2).lower()
+                value = match.group(3).split()
+                if kind == "address" and value:
+                    gateway_peer.setdefault(gateway, value[0].strip('"[]') or value[-1].strip('"[]'))
+                elif kind == "dynamic" and gateway not in gateway_peer:
+                    gateway_peer[gateway] = "dynamic " + " ".join(token.strip('"') for token in value)
+        # A tunnel whose ``ike gateway`` line is absent from the export can
+        # still only belong to the device's gateway when there is just one.
+        only_peer = next(iter(gateway_peer.values())) if len(gateway_peer) == 1 else None
+        return [
+            VpnConfiguration(name=name, enabled=True, peer=gateway_peer.get(gateway) if gateway else only_peer)
+            for name, gateway in sorted(vpn_gateway.items())
+        ]
+
+    #: Weakest first, so a proposal set holding a weak entry reports it:
+    #: the responder offers every proposal, and the weakest is what an
+    #: attacker gets to choose.
+    _ENCRYPTION_ORDER = (("des-cbc", "DES"), ("3des", "3DES"), ("aes-128", "AES-128"),
+                         ("aes-192", "AES-192"), ("aes-256", "AES-256"))
+    _HASH_ORDER = (("md5", "MD5"), ("sha1", "SHA1"), ("sha-256", "SHA-256"),
+                   ("sha-384", "SHA-384"), ("sha-512", "SHA-512"))
 
     def _vpn_crypto(self, lines: list[str]) -> VpnCryptoSettings:
-        joined = "\n".join(lines).lower()
+        """IKE (phase 1) and IPsec (phase 2) crypto, each read from its own section.
+
+        Both phases were read from the whole configuration as one string, so
+        phase 2 reported the IKE algorithm, and a word like ``md5`` anywhere --
+        an OSPF or RADIUS key -- was taken for VPN integrity.  The strongest
+        algorithm present was reported, which hid a weak proposal beside it.
+        """
+        ike = [line.lower() for line in lines if re.match(r"^set\s+security\s+ike\s", line, re.IGNORECASE)]
+        ipsec = [line.lower() for line in lines if re.match(r"^set\s+security\s+ipsec\s", line, re.IGNORECASE)]
+        ike_text = "\n".join(ike)
+        ipsec_text = "\n".join(ipsec)
+
+        def weakest(section: list[str], keyword: str, order: tuple[tuple[str, str], ...]) -> str | None:
+            values = [
+                match.group(1)
+                for line in section
+                if (match := re.search(rf"\b{keyword}\s+(\S+)", line))
+            ]
+            for token, label in order:
+                if any(re.search(rf"(?:^|[^0-9a-z]){re.escape(token)}", value) for value in values):
+                    return label
+            return None
+
+        # Junos negotiates IKEv1 unless a gateway says ``version v2-only``, so
+        # one gateway left at the default is an IKEv1 responder.
+        gateways = set(re.findall(r"^set security ike gateway (\S+)", ike_text, re.MULTILINE))
+        v2_only = set(re.findall(r"^set security ike gateway (\S+) version v2-only", ike_text, re.MULTILINE))
+        ike_version = ("ikev1" if gateways - v2_only else "ikev2") if gateways else None
+        # An IPsec policy without ``perfect-forward-secrecy`` negotiates without it.
+        ipsec_policies = set(re.findall(r"^set security ipsec policy (\S+)", ipsec_text, re.MULTILINE))
+        with_pfs = set(re.findall(
+            r"^set security ipsec policy (\S+) (?:perfect-forward-secrecy|pfs) keys", ipsec_text, re.MULTILINE
+        ))
+        pfs_enabled = (not (ipsec_policies - with_pfs)) if ipsec_policies else None
         return VpnCryptoSettings(
-            ike_version="ikev2" if "version v2-only" in joined or " ikev2" in joined else ("ikev1" if "version v1-only" in joined else None),
-            phase1_encryption=self._first_crypto(joined, ("aes-256", "aes-192", "aes-128", "3des")),
-            phase1_hash=self._first_crypto(joined, ("sha-512", "sha-384", "sha-256", "sha1", "md5")),
-            phase1_dh_group=self._first_match(joined, r"\bdh-group\s+group(\d+)"),
-            phase1_lifetime_seconds=self._first_int(joined, r"\blifetime-seconds\s+(\d+)"),
-            phase2_encryption=self._first_crypto(joined, ("aes-256", "aes-192", "aes-128", "3des")),
-            phase2_hash=self._first_crypto(joined, ("sha-512", "sha-384", "sha-256", "sha1", "md5")),
-            phase2_dh_group=self._first_match(joined, r"\bpfs\s+keys\s+group(\d+)"),
-            pfs_enabled=True if " pfs keys " in joined else (False if " no-pfs " in joined else None),
+            ike_version=ike_version,
+            phase1_encryption=weakest(ike, "encryption-algorithm", self._ENCRYPTION_ORDER),
+            phase1_hash=weakest(ike, "authentication-algorithm", self._HASH_ORDER),
+            phase1_dh_group=self._weakest_group(re.findall(r"\bdh-group\s+group(\d+)", ike_text)),
+            phase1_lifetime_seconds=self._largest_int(re.findall(r"\blifetime-seconds\s+(\d+)", ike_text)),
+            phase2_encryption=weakest(ipsec, "encryption-algorithm", self._ENCRYPTION_ORDER),
+            phase2_hash=weakest(ipsec, "authentication-algorithm", self._HASH_ORDER),
+            phase2_dh_group=self._weakest_group(re.findall(r"\b(?:perfect-forward-secrecy|pfs)\s+keys\s+group(\d+)", ipsec_text)),
+            pfs_enabled=pfs_enabled,
         )
+
+    #: DH groups from weakest up, as RFC 8247 ranks them.
+    _DH_STRENGTH = ("1", "2", "5", "22", "23", "24", "14", "15", "16", "19", "20", "21")
+
+    def _weakest_group(self, groups: list[str]) -> str | None:
+        for group in self._DH_STRENGTH:
+            if group in groups:
+                return group
+        return groups[0] if groups else None
+
+    @staticmethod
+    def _largest_int(values: list[str]) -> int | None:
+        return max((int(value) for value in values), default=None)
 
     def _certificates(self, lines: list[str]) -> list[Certificate]:
         certificates: list[Certificate] = []

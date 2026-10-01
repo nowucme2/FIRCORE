@@ -478,6 +478,40 @@ def _management_services(interfaces: list[Interface], administration: _Block | N
     return sorted(services)
 
 
+_IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
+
+
+def _aaa(blocks: list[_Block], admin_name: str | None) -> AaaSettings:
+    """RADIUS, LDAP and TACACS+ servers from the blocks named for them.
+
+    No SonicOSX export in hand configures an external server, so the exact
+    statement that carries the address is not confirmed.  The reading is kept
+    deliberately narrow for that reason: a top-level block whose header names
+    the protocol, and an address literal stated inside it on a line that is
+    not negated.  That cannot mistake an unrelated address for a server, and a
+    device with no such block keeps reporting FRR-AAA-001.
+    """
+    found: dict[str, set[str]] = {"radius": set(), "ldap": set(), "tacacs": set()}
+
+    def addresses(block: _Block) -> set[str]:
+        values = set() if block.header.startswith("no ") else set(_IPV4.findall(block.header))
+        for child in block.children:
+            values |= addresses(child)
+        return values
+
+    for block in blocks:
+        words = block.header.lower().replace("+", "").split()[:2]
+        for protocol in found:
+            if any(word == protocol or word.startswith(f"{protocol}-") for word in words):
+                found[protocol] |= addresses(block)
+    return AaaSettings(
+        radius_servers=sorted(found["radius"]),
+        ldap_servers=sorted(found["ldap"]),
+        tacacs_servers=sorted(found["tacacs"]),
+        authentication_methods=["local"] if admin_name else [],
+    )
+
+
 def build_model(config_text: str, raw_hash: str) -> CommonFirewallModel:
     blocks = parse_blocks(config_text)
     by_keyword = {block.keyword: block for block in blocks if block.children}
@@ -569,7 +603,7 @@ def build_model(config_text: str, raw_hash: str) -> CommonFirewallModel:
             # authentication nor the built-in server addresses.
             server_authentication_exported=False,
         ),
-        aaa=AaaSettings(authentication_methods=["local"] if admin_name else []),
+        aaa=_aaa(blocks, admin_name),
         logging=LoggingSettings(
             # SonicOSX writes syslog *servers* as their own blocks; a `log
             # syslog` block alone states the format, not a destination.

@@ -84,7 +84,8 @@ class ReviewHistoryStore:
 
     def list_items(self) -> list[ReviewHistoryItem]:
         items = [record.item for path in self._paths() if (record := self._try_read(path))]
-        return sorted(items, key=lambda item: item.created_at, reverse=True)[: self.max_items]
+        ordered = sorted(items, key=lambda item: item.created_at, reverse=True)
+        return ordered[: self.max_items] if self.max_items else ordered
 
     def get(self, review_id: str) -> ReviewHistoryRecord:
         path = self._path(review_id)
@@ -128,6 +129,8 @@ class ReviewHistoryStore:
             key=lambda item: item[0],
             reverse=True,
         )
+        if not self.max_items:
+            return 0
         deleted = 0
         for _, path in records[self.max_items :]:
             path.unlink(missing_ok=True)

@@ -406,6 +406,11 @@ def _nat_policies(model: CommonFirewallModel, text: str, vendor: FirewallVendor)
             current_object = header.group(1).strip('"')
             continue
         object_nat = re.match(r"nat\s+\([^)]+\)\s+static\s+(\S+)", line, re.I)
+        # The ASA and IOS parsers read object NAT themselves.  Recording it a
+        # second time here gave every static object NAT two entries, which the
+        # NAT controls read as two translations of one address -- "ambiguous".
+        if vendor in {FirewallVendor.CISCO_ASA, FirewallVendor.CISCO_IOS}:
+            object_nat = None
         if current_object and object_nat and current_object.lower() in addresses:
             mapped = object_nat.group(1).strip('"')
             policies[f"asa-object-nat-{index}"] = NatPolicy(

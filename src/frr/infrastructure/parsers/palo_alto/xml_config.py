@@ -176,6 +176,54 @@ def _panos_profile(profiles: ET.Element | None, group: list[str], kind: str) -> 
     return f"group {group[0]}" if group else None
 
 
+#: ``protocol/version`` values, weakest first.  ``ikev2-preferred`` still
+#: accepts an IKEv1 peer, so it sits between the two.
+_IKE_VERSION_RANK = ("ikev1", "ikev2-preferred", "ikev2")
+
+
+def weakest_ike_version(values) -> str | None:
+    """The weakest IKE version any gateway states, or ``None`` if none states one.
+
+    The responder accepts whatever its weakest gateway offers, so that is the
+    version the baseline is judged on.  A gateway that writes no version is
+    not counted: the export does not say, and guessing a default would put a
+    claim in the report the configuration does not make.
+    """
+    stated = [value.strip().lower() for value in values if value and value.strip()]
+    known = [value for value in stated if value in _IKE_VERSION_RANK]
+    if known:
+        return min(known, key=_IKE_VERSION_RANK.index)
+    return stated[0] if stated else None
+
+
+def _gateway_ike_version(gateway: ET.Element) -> str | None:
+    """``protocol/version``, or the one protocol block a gateway configures."""
+    stated = _text(gateway, "protocol/version")
+    if stated:
+        return stated
+    blocks = [kind for kind in ("ikev1", "ikev2") if gateway.find(f"protocol/{kind}") is not None]
+    return blocks[0] if len(blocks) == 1 else None
+
+
+def _evaluation_sections(scope: ET.Element | None, shared: ET.Element | None):
+    """``(element, list name)`` in the order PAN-OS evaluates rule lists.
+
+    Shared pre-rules, the scope's pre-rules, its local rulebase, its post-rules,
+    then shared post-rules.  A firewall's ``shared`` carries no local rulebase,
+    but one is read if present, after the scope's own.
+    """
+    for node, section in (
+        (shared, "pre-rulebase"),
+        (scope, "pre-rulebase"),
+        (scope, "rulebase"),
+        (shared, "rulebase"),
+        (scope, "post-rulebase"),
+        (shared, "post-rulebase"),
+    ):
+        if node is not None:
+            yield node, section
+
+
 class PanosXmlConfig:
     """Everything one XML backup states, indexed for the model builders."""
 
@@ -421,7 +469,12 @@ class PanosXmlConfig:
             password_expiry_days=policy.expiry_days,
             password_expiry_warning_days=policy.expiry_warning_days,
             pre_login_banner=banner,
-            pre_login_banner_enabled=bool(banner),
+            # No ``<login-banner>`` means the export carries none, which is
+            # "not stated" rather than "switched off": PAN-OS has no separate
+            # off switch.  Recording it as ``False`` told FRR-BANNER-001 the
+            # banner had been deliberately disabled, so the missing pre-login
+            # banner was never reported.
+            pre_login_banner_enabled=True if banner else None,
             admin_timeout_minutes=int(idle) if idle and idle.isdigit() else None,
             timezone=_text(self.system, "timezone"),
             dns_servers=[
@@ -553,7 +606,8 @@ class PanosXmlConfig:
 
     def vpn(self) -> tuple[list[VpnConfiguration], VpnCryptoSettings]:
         tunnels: list[VpnConfiguration] = []
-        for entry in _entries(self.network, "ike/gateway"):
+        gateways = _entries(self.network, "ike/gateway")
+        for entry in gateways:
             tunnels.append(
                 VpnConfiguration(
                     name=entry.get("name", ""),
@@ -561,7 +615,11 @@ class PanosXmlConfig:
                     peer=_text(entry, "peer-address/ip") or _text(entry, "peer-address/fqdn"),
                 )
             )
-        crypto = VpnCryptoSettings()
+        # ``<protocol><version>`` was never read, so the IKE-version half of
+        # the VPN baseline could not fire on any PAN-OS XML export.  Disabled
+        # gateways negotiate nothing and are left out unless every one is.
+        active = [entry for entry in gateways if not _yes(entry, "disabled")] or gateways
+        crypto = VpnCryptoSettings(ike_version=weakest_ike_version(_gateway_ike_version(entry) for entry in active))
         for entry in _entries(self.network, "ike/crypto-profiles/ike-crypto-profiles"):
             crypto.phase1_encryption = crypto.phase1_encryption or (_members(entry, "encryption") or [None])[0]
             crypto.phase1_hash = crypto.phase1_hash or (_members(entry, "hash") or [None])[0]
@@ -664,21 +722,37 @@ class PanosXmlConfig:
             members[entry.get("name", "")] = interfaces
         return [zone for zone in zones if zone.name]
 
-    def security_rules(self, scope: ET.Element | None) -> list[SecurityPolicy]:
+    def security_rules(self, scope: ET.Element | None, shared: ET.Element | None = None) -> list[SecurityPolicy]:
+        """The rules ``scope`` evaluates, in the order the device evaluates them.
+
+        PAN-OS checks one list: shared pre-rules, the scope's pre-rules, its
+        local rulebase, its post-rules, then shared post-rules.  The three
+        lists were read separately with each one numbered from 1, and the
+        shared rules were placed ahead of all of them, so a shared post-rule
+        sorted above the first pre-rule and two rules held the same number.
+        The final-deny and shadowing checks then judged each list on its own
+        and missed a pre-rule shadowing a local one.
+        """
         rules: list[SecurityPolicy] = []
-        for rulebase in ("rulebase/security/rules", "pre-rulebase/security/rules", "post-rulebase/security/rules"):
-            for index, entry in enumerate(_entries(scope, rulebase), start=1):
+        for node, section in _evaluation_sections(scope, shared):
+            for entry in _entries(node, f"{section}/security/rules"):
+                sequence = len(rules) + 1
                 action = (_text(entry, "action") or "deny").lower()
                 profiles = entry.find("profile-setting")
                 group = _members(profiles, "group") if profiles is not None else []
                 rules.append(
                     SecurityPolicy(
-                        id=entry.get("uuid") or f"panos-{rulebase}-{index}",
-                        name=entry.get("name", f"Rule {index}"),
+                        id=entry.get("uuid") or f"panos-{section}-{sequence}",
+                        name=entry.get("name", f"Rule {sequence}"),
                         sources=_members(entry, "source"),
                         destinations=_members(entry, "destination"),
                         services=_panos_services(entry),
                         applications=_panos_applications(entry),
+                        # ``source-user`` narrows the rule to authenticated
+                        # users; ``any`` is the default and narrows nothing.
+                        matched_identities=[
+                            user for user in _members(entry, "source-user") if user.lower() != "any"
+                        ],
                         source_zones=_members(entry, "from"),
                         destination_zones=_members(entry, "to"),
                         action="allow" if action in {"allow", "permit"} else "deny",
@@ -688,8 +762,10 @@ class PanosXmlConfig:
                         logging_enabled=(_text(entry, "log-end") or "yes").lower() == "yes"
                         or _yes(entry, "log-start"),
                         disabled=_yes(entry, "disabled"),
-                        sequence=index,
-                        rulebase_name=rulebase.split("/")[0],
+                        sequence=sequence,
+                        # One name for the whole sequence: pre-, local and
+                        # post-rules are one list to the device.
+                        rulebase_name="security",
                         inspection=PolicyInspection(
                             enabled=bool(group) or profiles is not None,
                             comment=f"profile group {group[0]}" if group else None,
@@ -703,10 +779,12 @@ class PanosXmlConfig:
                 )
         return rules
 
-    def nat_rules(self, scope: ET.Element | None) -> list[NatPolicy]:
+    def nat_rules(self, scope: ET.Element | None, shared: ET.Element | None = None) -> list[NatPolicy]:
+        """NAT rules in evaluation order, the same pre/local/post order as security."""
         rules: list[NatPolicy] = []
-        for rulebase in ("rulebase/nat/rules", "pre-rulebase/nat/rules", "post-rulebase/nat/rules"):
-            for index, entry in enumerate(_entries(scope, rulebase), start=1):
+        for node, section in _evaluation_sections(scope, shared):
+            for entry in _entries(node, f"{section}/nat/rules"):
+                index = len(rules) + 1
                 source_translation = None
                 block = entry.find("source-translation")
                 if block is not None:
@@ -747,8 +825,6 @@ def parse_panos_xml(config_text: str, raw_hash: str = "") -> tuple[PanosXmlConfi
     shared_addresses = config.addresses(config.shared)
     shared_groups = config.groups(config.shared)
     shared_services = config.services(config.shared)
-    shared_rules = config.security_rules(config.shared)
-    shared_nat = config.nat_rules(config.shared)
 
     interfaces = config.interfaces()
     routes = config.routes()
@@ -800,8 +876,8 @@ def parse_panos_xml(config_text: str, raw_hash: str = "") -> tuple[PanosXmlConfi
             address_objects=[*shared_addresses, *config.addresses(scope)],
             object_groups=[*shared_groups, *config.groups(scope)],
             service_objects=[*shared_services, *config.services(scope)],
-            security_policies=[*shared_rules, *config.security_rules(scope)],
-            nat_policies=[*shared_nat, *config.nat_rules(scope)],
+            security_policies=config.security_rules(scope, config.shared),
+            nat_policies=config.nat_rules(scope, config.shared),
             routes=routes,
             vpn_configuration=tunnels,
             vpn_crypto=crypto,

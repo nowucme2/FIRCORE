@@ -1,4 +1,5 @@
 import ipaddress
+from bisect import bisect_right
 from functools import lru_cache
 
 from frr.application.object_expansion import ObjectExpansionEngine
@@ -28,6 +29,52 @@ def _network_of(value: str):
         return ipaddress.ip_network(value, strict=False)
     except ValueError:
         return None
+
+
+class _NatIndex:
+    """One side of a NAT table, indexed for "which translations touch this endpoint".
+
+    The same answer as testing every NAT record with ``_value_matches`` -- equal
+    text, or overlapping networks, on the original or the translated address --
+    found through a name lookup and a sorted range list instead of a scan of
+    the whole table per endpoint (10.7 million comparisons on a 1,895-rule
+    export). Matches come back in table order.
+    """
+
+    def __init__(self, nat_policies, side: str) -> None:
+        # A record that translates neither address performs no translation, so
+        # it cannot be one of two competing for an endpoint. A SonicWall writes
+        # one such row per management service, each matching ``any`` source,
+        # and 13 of them made every rule on the device ambiguous.
+        self.records = [nat for nat in nat_policies if nat.translated_source or nat.translated_destination]
+        self.by_text: dict[str, set[int]] = {}
+        ranges: dict[int, list[tuple[int, int, int]]] = {4: [], 6: []}
+        for position, nat in enumerate(self.records):
+            for text in (
+                nat.source if side == "source" else nat.destination,
+                nat.translated_source if side == "source" else nat.translated_destination,
+            ):
+                if not text:
+                    continue
+                self.by_text.setdefault(text.lower(), set()).add(position)
+                network = _network_of(text)
+                if network is not None:
+                    ranges[network.version].append(
+                        (int(network.network_address), int(network.broadcast_address), position)
+                    )
+        self.ranges = {version: sorted(items) for version, items in ranges.items()}
+        self.starts = {version: [item[0] for item in items] for version, items in self.ranges.items()}
+
+    def matching(self, value: str) -> list:
+        found = set(self.by_text.get(value.lower(), ()))
+        network = _network_of(value)
+        if network is not None:
+            low, high = int(network.network_address), int(network.broadcast_address)
+            items = self.ranges[network.version]
+            for _start, end, position in items[: bisect_right(self.starts[network.version], high)]:
+                if end >= low:
+                    found.add(position)
+        return [self.records[position] for position in sorted(found)]
 
 
 class ReachabilityEngine:
@@ -158,26 +205,15 @@ class ReachabilityEngine:
         times and the review did not return.
         """
         cache = getattr(self, "_nat_cache", None)
-        if cache is None or cache.get("model") is not id(model):
+        if cache is None or cache.get("model") != id(model):
             cache = self._nat_cache = {"model": id(model)}
         key = (side, value)
         cached = cache.get(key)
         if cached is None:
-            cached = cache[key] = [
-                nat
-                for nat in model.nat_policies
-                # A record that translates neither address performs no
-                # translation, so it cannot be one of two competing for an
-                # endpoint.  A SonicWall writes one such row per management
-                # service, each matching ``any`` source, and 13 of them made
-                # every rule on the device ambiguous.
-                if (nat.translated_source or nat.translated_destination)
-                and self._value_matches(
-                    nat.source if side == "source" else nat.destination,
-                    nat.translated_source if side == "source" else nat.translated_destination,
-                    value,
-                )
-            ]
+            index = cache.get(("index", side))
+            if index is None:
+                index = cache[("index", side)] = _NatIndex(model.nat_policies, side)
+            cached = cache[key] = index.matching(value)
         return cached
 
     def _path(self, model, policy):
@@ -278,6 +314,15 @@ class ReachabilityEngine:
         return None
 
     def _best_route(self, model: CommonFirewallModel, target):
+        # Rules share destinations; the lookup is the same for each one.
+        cache = getattr(self, "_route_cache", None)
+        if cache is None or cache.get("model") != id(model):
+            cache = self._route_cache = {"model": id(model)}
+        if target not in cache:
+            cache[target] = self._lookup_route(model, target)
+        return cache[target]
+
+    def _lookup_route(self, model: CommonFirewallModel, target):
         connected = []
         for interface in model.interfaces:
             for prefix in interface.network_prefixes or ([interface.ip_address] if interface.ip_address else []):
