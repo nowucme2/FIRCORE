@@ -490,9 +490,6 @@ class PolicyConflictEngine:
             + (f" and {extra} more." if extra else ".")
         )
 
-    def _same_scope(self, first, second) -> bool:
-        return self._scope(first) == self._scope(second)
-
     def _scope(self, policy):
         explicit = (policy.rulebase_name, policy.attached_interface, policy.direction, policy.vrf, tuple(sorted(z.lower() for z in policy.source_zones)), tuple(sorted(z.lower() for z in policy.destination_zones)))
         return explicit if any(value for value in explicit[:4]) or explicit[4] or explicit[5] else ("default",)

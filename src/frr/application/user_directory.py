@@ -1,8 +1,7 @@
 """Local accounts, their roles, and the password check behind sign-in.
 
-`UserRecord` exists in `infrastructure/models.py`, but `settings.database_url`
-defaults to an in-memory SQLite, so a database-backed account would be gone on
-the next restart. Reviews, history and stored files are all kept as files under
+An unused SQLAlchemy layer (now in `oldversion/`) defaulted to an in-memory
+SQLite, so a database-backed account would be gone on the next restart. Reviews, history and stored files are all kept as files under
 `storage_root`; accounts are kept the same way, beside `_history` and `_users`,
 so an operator can run the tool without provisioning Postgres.
 

@@ -66,17 +66,6 @@ class UserUpdateRequest(BaseModel):
     organisation: str | None = None
 
 
-class ProjectCreate(BaseModel):
-    name: str
-    asset_name: str | None = None
-
-
-class ProjectResponse(BaseModel):
-    id: str
-    name: str
-    asset_name: str | None
-
-
 class StoredFileResponse(BaseModel):
     id: str
     folder: str

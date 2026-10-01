@@ -176,12 +176,6 @@ class ReviewQuery:
                 return (item.zone_type or "").upper()
         return ""
 
-    def _zone_is_untrusted(self, context: CommonFirewallModel, zone: str) -> bool:
-        zone_type = self._zone_type(context, zone)
-        if zone_type:
-            return zone_type in {"WAN", "DMZ", "VPN", "WIFI"}
-        return any(word in zone.lower() for word in ("wan", "outside", "internet", "untrust", "external"))
-
     def _zone_is_internet(self, context: CommonFirewallModel, zone: str) -> bool:
         zone_type = self._zone_type(context, zone)
         if zone_type:

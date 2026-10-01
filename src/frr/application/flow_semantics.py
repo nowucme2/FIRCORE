@@ -82,11 +82,6 @@ class AddressShape:
     def is_any(self) -> bool:
         return self.kind == "any"
 
-    @property
-    def is_broad(self) -> bool:
-        """Covers more than one address without covering everything."""
-        return self.kind in {"subnet", "range"}
-
 
 def _is_contiguous_mask(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     bits = int(address)
