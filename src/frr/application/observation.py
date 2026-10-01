@@ -18,7 +18,6 @@ from frr.application.flow_semantics import address_shape
 from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
 from frr.domain.findings import ObservationRow, SubjectObservation
 
-
 _TLS_DEPTH = {
     "deep": "deep — payload is decrypted and scanned",
     "certificate": "certificate only — payload is not readable by any attached profile",

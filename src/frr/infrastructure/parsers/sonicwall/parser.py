@@ -14,6 +14,8 @@ from frr.infrastructure.parsers.base import config_hash
 from frr.infrastructure.parsers.generic import HeuristicParser
 from frr.infrastructure.parsers.sonicwall.cli_config import (
     build_model as build_cli_model,
+)
+from frr.infrastructure.parsers.sonicwall.cli_config import (
     looks_like_cli,
 )
 from frr.infrastructure.parsers.sonicwall.exp_config import (

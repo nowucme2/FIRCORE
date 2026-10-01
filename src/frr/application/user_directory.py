@@ -14,7 +14,7 @@ partitioned by a hash of the sign-in address, which has not changed.
 
 import json
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -73,7 +73,7 @@ class UserAccount:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _normalise_email(email: str) -> str:

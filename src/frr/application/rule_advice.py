@@ -18,8 +18,14 @@ every vendor, and holds to three rules:
 Fixed wording, no model: the same rule always gets the same text.
 """
 
+from frr.application.flow_semantics import (
+    address_shape,
+    display_value,
+    flatten_address_values,
+    is_negated,
+    service_shape,
+)
 from frr.application.rule_positions import policy_ref
-from frr.application.flow_semantics import address_shape, display_value, flatten_address_values, is_negated, service_shape
 from frr.domain.common_model import SecurityPolicy
 
 #: The encrypted replacement for a clear-text protocol, and the port it uses,
@@ -57,7 +63,7 @@ def _is_any(values: list[str]) -> bool:
 
 
 def _scope(values: list[str], limit: int = 3) -> str:
-    """``any address``, ``any address except CBE_NET``, ``10.1.0.0/16 and 4 more``."""
+    """``any address``, ``any address except LAN_NET``, ``10.1.0.0/16 and 4 more``."""
     negated = [value for value in values if is_negated(value)]
     if negated:
         return "any address except " + ", ".join(display_value(v)[len("any except "):] for v in negated[:limit]) + (

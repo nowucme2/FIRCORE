@@ -2,16 +2,14 @@ import ipaddress
 import re
 
 from frr.domain.common_model import (
-    PasswordPolicy,
-    AddressObject,
     AaaSettings,
+    AddressObject,
     Certificate,
     CommonFirewallModel,
     FirewallVendor,
     HighAvailability,
     Interface,
     LocalUser,
-    PolicyInspection,
     LoggingSettings,
     ManagementAccess,
     NatPolicy,
@@ -20,6 +18,8 @@ from frr.domain.common_model import (
     ObjectGroup,
     OspfSettings,
     ParsedFirewallInventory,
+    PasswordPolicy,
+    PolicyInspection,
     Route,
     ScheduleObject,
     SecurityPolicy,
@@ -621,7 +621,7 @@ class FortinetParser(VendorParser):
         Two settings change what the address and service lists mean, and both
         were ignored.  ``set internet-service enable`` replaces the destination
         *and* the service with an Internet Service Database entry: a rule
-        written ``CBE_NET_10.0.0.0 -> Zoom.us-Zoom.Meeting`` has no dstaddr and
+        written ``LAN_NET_10.0.0.0 -> Zoom.us-Zoom.Meeting`` has no dstaddr and
         no service, so it read as "to any destination on any port" and was
         reported as shadowing 854 rules and overriding 44 deny rules on a
         1,434-rule export.  ``set dstaddr-negate enable`` (and its source and

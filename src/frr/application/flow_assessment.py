@@ -27,7 +27,6 @@ from dataclasses import dataclass
 
 from frr.application.flow_catalog import (
     ADMINISTRATIVE,
-    CATEGORIES,
     CLEAR_TEXT,
     DATABASE,
     REMOTE_DESKTOP,
@@ -36,15 +35,14 @@ from frr.application.flow_catalog import (
     ServiceCategory,
 )
 from frr.application.flow_semantics import ServiceShape, address_shape, service_shape
-from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
 from frr.application.text import count_noun, plural
+from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
 from frr.domain.findings import (
     FlowAssessmentSummary,
     FlowRuleReference,
     FlowTestResult,
     Severity,
 )
-
 
 #: Most rules a single test case lists individually.  The full count is always
 #: reported; the list is capped so that one test case on a 1,434-rule export

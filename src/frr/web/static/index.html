@@ -1124,7 +1124,18 @@
      its place, and the page no longer grows by a card per finding. -->
     <div id="findingPanelBackdrop" class="finding-panel-backdrop hidden"></div>
     <aside id="findingPanel" class="finding-panel hidden" role="dialog" aria-modal="true" aria-labelledby="findingPanelTitle"></aside>
-    <script src="/static/app.js?v=20260929-netmapfocus5" defer></script>
+    <!-- Classic scripts sharing one global scope, in this order; app.js wires them up. -->
+    <script src="/static/js/core.js?v=20261001-split" defer></script>
+    <script src="/static/js/actions.js?v=20261001-split" defer></script>
+    <script src="/static/js/findings.js?v=20261001-split" defer></script>
+    <script src="/static/js/library.js?v=20261001-split" defer></script>
+    <script src="/static/js/configview.js?v=20261001-split" defer></script>
+    <script src="/static/js/assistant.js?v=20261001-split" defer></script>
+    <script src="/static/js/dashboard.js?v=20261001-split" defer></script>
+    <script src="/static/js/relations.js?v=20261001-split" defer></script>
+    <script src="/static/js/netmap.js?v=20261001-split" defer></script>
+    <script src="/static/js/inventory.js?v=20261001-split" defer></script>
+    <script src="/static/app.js?v=20261001-split" defer></script>
     <script src="/static/rulereview.js?v=20260926-review" defer></script>
     <script src="/static/scanconsole.js?v=20260927-ficore" defer></script>
   </body>

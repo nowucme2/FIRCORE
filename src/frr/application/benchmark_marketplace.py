@@ -1,12 +1,11 @@
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 from frr.application.benchmark_catalog import AKIE_BENCHMARK_SOURCE_PATH
-
 
 DEFAULT_MARKETPLACE_ROOT = Path(__file__).resolve().parents[3] / "knowledge_base" / "benchmark_marketplace"
 
@@ -213,4 +212,4 @@ def _safe(value: str) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()

@@ -6,7 +6,6 @@ from pathlib import Path
 from frr.domain.common_model import CommonFirewallModel, FirewallVendor
 from frr.domain.findings import BenchmarkProfile
 
-
 AKIE_BENCHMARK_PATH = Path(__file__).resolve().parents[1] / "data" / "akie" / "benchmark_catalog.json"
 AKIE_BENCHMARK_SOURCE_PATH = Path(__file__).resolve().parents[1] / "data" / "akie" / "benchmark_sources.json"
 

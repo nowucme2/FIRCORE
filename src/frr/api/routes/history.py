@@ -1,13 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from frr.api.dependencies import require_user
-from frr.api.schemas import ClearHistoryResponse, ReviewHistoryItemResponse, ReviewHistoryRecordResponse
-from frr.application.review_history import ReviewHistoryItem, ReviewHistoryStore
+from frr.api.schemas import (
+    ClearHistoryResponse,
+    ReviewHistoryItemResponse,
+    ReviewHistoryRecordResponse,
+)
 from frr.application.audit_log import AuditLog
 from frr.application.entities import context_word, device_kind
 from frr.application.remediation import RemediationPlanner
-from frr.application.topology import TopologyBuilder
+from frr.application.review_history import ReviewHistoryItem, ReviewHistoryStore
 from frr.application.rule_positions import apply_positions, vendor_scope
+from frr.application.topology import TopologyBuilder
 
 router = APIRouter()
 

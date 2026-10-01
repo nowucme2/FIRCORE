@@ -29,7 +29,6 @@ from frr.infrastructure.parsers.palo_alto.xml_config import (
     parse_panos_xml,
 )
 
-
 # ---------------------------------------------------------------------------
 # PAN-OS ``set`` syntax
 #

@@ -1,12 +1,10 @@
 import json
 from collections import defaultdict
-from dataclasses import dataclass
-from dataclasses import fields
-from datetime import datetime, timezone
+from dataclasses import dataclass, fields
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
-
 
 DEFAULT_KNOWLEDGE_BASE = Path(__file__).resolve().parents[3] / "knowledge_base"
 
@@ -85,7 +83,7 @@ class ComplianceRuleEngine:
         return {
             "device_name": device_config.get("device_name") or device_config.get("system_settings", {}).get("hostname") or "Unknown",
             "vendor": device_config.get("vendor", "unknown"),
-            "scan_date": datetime.now(timezone.utc).isoformat(),
+            "scan_date": datetime.now(UTC).isoformat(),
             "total_rules": len(results),
             "passed": counts["pass"],
             "failed": counts["fail"],

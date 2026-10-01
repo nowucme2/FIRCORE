@@ -1,7 +1,6 @@
+from frr.application.text import plural
 from frr.domain.common_model import CommonFirewallModel, FirewallVendor, ParsedFirewallInventory
 from frr.domain.findings import AnalysisCoverage, AnalysisCoverageArea
-from frr.application.text import plural
-
 
 EXPORT_GUIDANCE = {
     FirewallVendor.CISCO_ASA: "Provide the complete 'show running-config' output, including interfaces, access-groups, objects, NAT and routes.",

@@ -3,7 +3,15 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 
-from frr.domain.common_model import AddressObject, CommonFirewallModel, FirewallVendor, Interface, NatPolicy, ObjectGroup, ParsedFirewallInventory
+from frr.domain.common_model import (
+    AddressObject,
+    CommonFirewallModel,
+    FirewallVendor,
+    Interface,
+    NatPolicy,
+    ObjectGroup,
+    ParsedFirewallInventory,
+)
 
 
 def enrich_segments(inventory: ParsedFirewallInventory, text: str) -> ParsedFirewallInventory:

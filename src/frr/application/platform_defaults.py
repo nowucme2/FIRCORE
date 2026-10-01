@@ -23,7 +23,7 @@ Enabled" against it while its own per-interface evidence table listed CDP as
 Asserting a default is defensible; asserting it as observed fact is not.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from frr.domain.common_model import FirewallVendor
 

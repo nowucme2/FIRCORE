@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
 from frr.api.dependencies import require_user
-from frr.application.file_storage import ReviewFileStorage
-from frr.application.audit_log import AuditLog
 from frr.application.action_tracker import ActionTrackerWorkbook
+from frr.application.audit_log import AuditLog
+from frr.application.file_storage import ReviewFileStorage
 from frr.application.report_generator import ReportGenerator
 from frr.application.review_history import ReviewHistoryStore
 from frr.application.review_service import ReviewService
@@ -139,8 +139,8 @@ _STORED_PREFIX = re.compile(r"^\d{14}-[0-9a-f]{8}-")
 
 
 def _report_base_name(payload, user) -> str | None:
-    """The uploaded file's name without its extension -- `Pesapal.conf` gives
-    `Pesapal`, and the report becomes `Pesapal_report.pdf`.
+    """The uploaded file's name without its extension -- `edge-fw.conf` gives
+    `edge-fw`, and the report becomes `edge-fw_report.pdf`.
 
     A review stored before the upload name was recorded falls back to its
     stored configuration's name, and a report made from pasted text to the

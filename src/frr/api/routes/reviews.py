@@ -1,20 +1,28 @@
+from datetime import UTC
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from pathlib import Path
 
 from frr.api.dependencies import require_user
-from frr.api.schemas import ManualValidationUpdateRequest, ReviewHistoryItemResponse, ReviewHistoryRecordResponse, ReviewResponse, StoredFileResponse
-from frr.application.checklist_files import ChecklistFileError, ChecklistFileParser
+from frr.api.schemas import (
+    ManualValidationUpdateRequest,
+    ReviewHistoryItemResponse,
+    ReviewHistoryRecordResponse,
+    ReviewResponse,
+    StoredFileResponse,
+)
 from frr.application.audit_log import AuditLog
+from frr.application.checklist_files import ChecklistFileError, ChecklistFileParser
 from frr.application.clients import ClientDirectory
-from frr.application.scan_registry import ScanRegistry
 from frr.application.file_storage import FileStorageError, ReviewFileStorage, StoredReviewFile
 from frr.application.finding_identity import finding_fingerprint
 from frr.application.review_history import ReviewHistoryStore
 from frr.application.review_service import ConfigurationParseError, ReviewService
-from frr.domain.findings import RescanVerification
+from frr.application.scan_registry import ScanRegistry
 from frr.core.config import settings
+from frr.domain.findings import RescanVerification
 
 router = APIRouter()
 
@@ -220,9 +228,9 @@ async def review_rescan(
 
 
 def storage_timestamp() -> str:
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    return datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    return datetime.now(UTC).strftime("%Y%m%d%H%M%S")
 
 
 def _validate_config_upload(filename: str | None, content: bytes) -> None:

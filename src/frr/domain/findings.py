@@ -1,4 +1,5 @@
 from enum import StrEnum
+
 from pydantic import BaseModel, Field
 
 from frr.domain.common_model import CommonFirewallModel

@@ -1,7 +1,7 @@
 """What kind of thing a name is: a firewall, a router, a switch, a virtual context.
 
 The interface tags every device name with its kind, so a reader never has to
-guess whether "BAH-DMZ-SW" is a firewall or a switch. Firewall platforms are
+guess whether "DMZ-SW1" is a firewall or a switch. Firewall platforms are
 firewalls by definition; a Cisco IOS export is a switch when it configures
 switch ports (``switchport``, access/trunk modes, spanning-tree edge ports) and
 a router otherwise.

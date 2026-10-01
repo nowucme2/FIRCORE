@@ -25,17 +25,29 @@ says so.
 from __future__ import annotations
 
 import ipaddress
-from datetime import datetime
 import re
 from collections import OrderedDict
+from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from frr.application.rule_positions import assign_positions, describe_schedule, is_always, is_never, rule_ref, schedule_end
 from frr.application.finding_identity import finding_policy_id
-from frr.application.flow_semantics import display_value, is_negated, negated_target, plausible_range
+from frr.application.flow_semantics import (
+    display_value,
+    is_negated,
+    negated_target,
+    plausible_range,
+)
 from frr.application.object_expansion import ObjectExpansionEngine
 from frr.application.policy_conflict_engine import PolicyConflictEngine, PreparedValue
+from frr.application.rule_positions import (
+    assign_positions,
+    describe_schedule,
+    is_always,
+    is_never,
+    rule_ref,
+    schedule_end,
+)
 from frr.domain.common_model import CommonFirewallModel, Interface, SecurityPolicy
 from frr.domain.findings import ReviewResult
 
@@ -143,7 +155,7 @@ def _network(text: str | None):
 class PacketTracer:
     #: Expanded models are costly on large rulebases; a trace session asks
     #: several questions of the same review.
-    _cache: "OrderedDict[str, tuple[CommonFirewallModel, CommonFirewallModel]]" = OrderedDict()
+    _cache: OrderedDict[str, tuple[CommonFirewallModel, CommonFirewallModel]] = OrderedDict()
 
     def __init__(self) -> None:
         self._engine = PolicyConflictEngine.__new__(PolicyConflictEngine)

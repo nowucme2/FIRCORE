@@ -329,7 +329,7 @@ class ActionTrackerWorkbook:
 
         A VDOM or context export carries no administration, password policy,
         banner, logging, time or high-availability block, so every control that
-        reads one comes back as manual validation.  On the CBE FortiGate that
+        reads one comes back as manual validation.  On one real FortiGate that
         is 16 separate rows telling the client the same thing once each, and
         the reviewer then deletes fifteen of them by hand.  They are listed
         inside the one row that explains why, and the report and the web UI

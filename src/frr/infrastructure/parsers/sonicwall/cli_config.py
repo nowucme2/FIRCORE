@@ -31,8 +31,8 @@ import re
 from dataclasses import dataclass, field
 
 from frr.domain.common_model import (
-    AddressObject,
     AaaSettings,
+    AddressObject,
     CommonFirewallModel,
     FirewallVendor,
     Interface,
@@ -57,13 +57,13 @@ class _Block:
     """One configuration line, with whatever is indented under it."""
 
     header: str
-    children: list["_Block"] = field(default_factory=list)
+    children: list[_Block] = field(default_factory=list)
 
     @property
     def keyword(self) -> str:
         return self.header.split()[0] if self.header.split() else ""
 
-    def child(self, *prefixes: str) -> "_Block | None":
+    def child(self, *prefixes: str) -> _Block | None:
         for block in self.children:
             if block.header.split() and block.header.split()[0] in prefixes:
                 return block

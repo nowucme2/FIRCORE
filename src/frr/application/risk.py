@@ -2,7 +2,7 @@
 
 A control's severity says how bad the condition is in general. It does not say
 how bad *this instance* is, and it never varies: measured across seven real
-exports, no control ever published two different severities. So the CBE
+exports, no control ever published two different severities. So one real
 FortiGate handed a client 231 High findings drawn from four distinct controls,
 with an `rsh` rule between two internal subnets rated exactly like an HTTP rule
 heading out of the estate.
@@ -22,7 +22,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from frr.domain.findings import Severity
-
 
 #: How bad the condition is, before context.
 _IMPACT_SCORE = {

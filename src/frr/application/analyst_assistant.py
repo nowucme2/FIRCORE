@@ -1,7 +1,7 @@
 import re
 
-from frr.application.rule_positions import policy_ref
 from frr.application.review_query import ReviewQuery
+from frr.application.rule_positions import policy_ref
 from frr.domain.findings import ReviewResult
 
 

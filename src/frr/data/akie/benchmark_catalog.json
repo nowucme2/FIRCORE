@@ -2879,6 +2879,636 @@
               "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
             }
           ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-VPN-004",
+          "title": "SSL-VPN accepts TLS below 1.2: {subject}",
+          "severity": "high",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The SSL-VPN portal accepts TLS 1.0 or 1.1 as its minimum protocol version.",
+          "impact": "Remote-access sessions can be negotiated with deprecated protocols that have known weaknesses (BEAST, POODLE-style downgrade, weak cipher suites), exposing VPN credentials and traffic on untrusted networks.",
+          "recommendation": "Set 'ssl-min-proto-ver tls1-2' (or tls1-3) under 'config vpn ssl settings' after confirming client support.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "4.2.1",
+              "description": "Strong cryptography protects data during transmission over open, public networks."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-8",
+              "description": "Transmission confidentiality and integrity."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "3.10",
+              "description": "Encrypt sensitive data in transit."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "FortiOS Hardening your FortiGate",
+              "source": "Fortinet",
+              "url": "https://docs.fortinet.com/document/fortigate/latest/best-practices/555436/hardening"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-RESILIENCE-002",
+          "title": "HA cluster monitors no interfaces: {subject}",
+          "severity": "medium",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "A FortiGate HA cluster is configured without monitored interfaces.",
+          "impact": "When a data link on the primary unit fails, the cluster does not fail over because nothing tells it the link matters; traffic through that link stops while both units report healthy.",
+          "recommendation": "Add the data interfaces whose loss should trigger failover to 'set monitor' under 'config system ha'.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CP-10",
+              "description": "System recovery and reconstitution."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-6",
+              "description": "Resource availability."
+            }
+          ],
+          "references": [
+            {
+              "title": "FortiOS Hardening your FortiGate",
+              "source": "Fortinet",
+              "url": "https://docs.fortinet.com/document/fortigate/latest/best-practices/555436/hardening"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-LOG-005",
+          "title": "Logs sent without encryption: {subject}",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "planned",
+          "description": "Logs leave the firewall over plain UDP syslog or a weakly encrypted channel.",
+          "impact": "Anyone on the path to the log server can read the logs \u2014 which reveal internal addressing, users and rule names \u2014 or alter and drop entries, undermining the audit trail investigators rely on.",
+          "recommendation": "Use 'set mode reliable' with 'set enc-algorithm high' for syslog servers that support TLS, or send logs to FortiAnalyzer with 'enc-algorithm high'.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "10.3.2",
+              "description": "Audit log files are protected to prevent modifications by individuals."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-9",
+              "description": "Protection of audit information."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-8",
+              "description": "Transmission confidentiality and integrity."
+            }
+          ],
+          "references": [
+            {
+              "title": "FortiOS Hardening your FortiGate",
+              "source": "Fortinet",
+              "url": "https://docs.fortinet.com/document/fortigate/latest/best-practices/555436/hardening"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SERVICE-004",
+          "title": "USB auto-install enabled: {subject}",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "The FortiGate installs configuration or firmware from a USB key at boot.",
+          "impact": "Anyone with brief physical access can replace the configuration or firmware by inserting a prepared USB key and power-cycling the unit, without credentials.",
+          "recommendation": "Under 'config system auto-install' set 'auto-install-config disable' and 'auto-install-image disable'.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.4",
+              "description": "Only necessary services, protocols, daemons and functions are enabled."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services on enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "FortiOS Hardening your FortiGate",
+              "source": "Fortinet",
+              "url": "https://docs.fortinet.com/document/fortigate/latest/best-practices/555436/hardening"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-AUTH-011",
+          "title": "Password recovery enabled: {subject}",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "ASA password recovery is not disabled.",
+          "impact": "Anyone with console access during boot can bypass the startup configuration and reset administrator passwords, gaining full control of the firewall.",
+          "recommendation": "Configure 'no service password-recovery' after confirming a tested recovery procedure (RMA or reimage) exists.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-3",
+              "description": "Access enforcement."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco ASA Firewall",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/security/asa-5500-x-series-next-generation-firewalls/200150-Cisco-Guide-to-Harden-Cisco-ASA-Firewall.html"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-AUTH-012",
+          "title": "Stored secrets not AES-encrypted: {subject}",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "The ASA has no master passphrase with 'password encryption aes'.",
+          "impact": "VPN pre-shared keys and AAA server keys are stored with reversible obfuscation; anyone who obtains a configuration backup can recover them and impersonate VPN peers or the AAA server.",
+          "recommendation": "Set a master passphrase ('key config-key password-encryption') and enable 'password encryption aes'.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.2",
+              "description": "Strong cryptography renders all authentication factors unreadable during transmission and storage."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-28",
+              "description": "Protection of information at rest."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco ASA Firewall",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/security/asa-5500-x-series-next-generation-firewalls/200150-Cisco-Guide-to-Harden-Cisco-ASA-Firewall.html"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SERVICE-005",
+          "title": "DNS guard disabled: {subject}",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "DNS guard is turned off on the ASA.",
+          "impact": "Without DNS guard the ASA accepts more than one response per DNS query, which helps DNS cache poisoning and lets the firewall pass amplification traffic.",
+          "recommendation": "Remove 'no dns-guard' (DNS guard is on by default).",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-20",
+              "description": "Secure name/address resolution service."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco ASA Firewall",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/security/asa-5500-x-series-next-generation-firewalls/200150-Cisco-Guide-to-Harden-Cisco-ASA-Firewall.html"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-INTF-004",
+          "title": "Proxy ARP on internet-facing interface: {subject}",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "Proxy ARP is enabled on an internet-facing ASA interface.",
+          "impact": "The firewall answers ARP for addresses it can route to, which can disclose internal addressing and lets traffic on the outside segment be drawn to the firewall.",
+          "recommendation": "Configure 'sysopt noproxyarp <outside-nameif>' unless NAT on that interface needs proxy ARP.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco ASA Firewall",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/security/asa-5500-x-series-next-generation-firewalls/200150-Cisco-Guide-to-Harden-Cisco-ASA-Firewall.html"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-MGMT-010",
+          "title": "Firewall answers ICMP from the internet: {subject}",
+          "severity": "low",
+          "ease": "trivial",
+          "fix": "quick",
+          "description": "ICMP to the ASA itself is not restricted on an internet-facing interface.",
+          "impact": "The firewall replies to echo, timestamp and mask requests from anywhere, confirming it exists and helping map the network before an attack.",
+          "recommendation": "Permit only the ICMP types needed (echo-reply, unreachable, time-exceeded) from trusted sources and end with 'icmp deny any <outside-nameif>'.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.4.2",
+              "description": "Inbound traffic from untrusted networks to trusted networks is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco ASA Firewall",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/security/asa-5500-x-series-next-generation-firewalls/200150-Cisco-Guide-to-Harden-Cisco-ASA-Firewall.html"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-LOG-006",
+          "title": "Log records lack {subject}",
+          "severity": "low",
+          "ease": "difficult",
+          "fix": "quick",
+          "description": "ASA syslog messages are sent without a timestamp or a device identifier.",
+          "impact": "Events cannot be placed in time or attributed to a firewall when several devices log to one server, which weakens incident reconstruction and correlation.",
+          "recommendation": "Configure 'logging timestamp' and 'logging device-id hostname'.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "10.2.2",
+              "description": "Audit logs record the date and time and the origination of each event."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-3",
+              "description": "Content of audit records."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AU-8",
+              "description": "Time stamps."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco ASA Firewall",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/security/asa-5500-x-series-next-generation-firewalls/200150-Cisco-Guide-to-Harden-Cisco-ASA-Firewall.html"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-MGMT-011",
+          "title": "Management interface has no permitted IP list: {subject}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The PAN-OS management interface accepts connections from any address.",
+          "impact": "The web UI, SSH and XML API answer every host that can reach the management interface, so a compromised host on that network can attack the firewall's own login and recent management-plane vulnerabilities directly.",
+          "recommendation": "Under Device > Setup > Interfaces > Management, add the administrator and monitoring subnets to Permitted IP Addresses.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-17",
+              "description": "Remote access."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Establish and maintain dedicated computing resources for all administrative work."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Palo Alto Networks Best Practices: Device Management",
+              "source": "Palo Alto Networks",
+              "url": "https://docs.paloaltonetworks.com/best-practices"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SERVICE-006",
+          "title": "No scheduled content updates: {subject}",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "quick",
+          "description": "PAN-OS has no recurring schedule for threat, antivirus or WildFire content.",
+          "impact": "Threat signatures stay at whatever version was last installed by hand, so new exploits and malware pass the security profiles that are meant to stop them.",
+          "recommendation": "Under Device > Dynamic Updates, schedule Applications and Threats, Antivirus and WildFire updates (download and install).",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "5.3.1",
+              "description": "The anti-malware solution is kept current via automatic updates."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SI-3",
+              "description": "Malicious code protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "10.2",
+              "description": "Configure automatic anti-malware signature updates."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Palo Alto Networks Best Practices: Device Management",
+              "source": "Palo Alto Networks",
+              "url": "https://docs.paloaltonetworks.com/best-practices"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-POLICY-028",
+          "title": "Internet-bound rules without web filter or application control",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "FortiGate allow rules to the internet carry no web filter, DNS filter or application control profile.",
+          "impact": "What users and compromised hosts can reach on the internet is decided by port alone: malware command-and-control, file-sharing and risky categories pass over ports 80 and 443 unchecked.",
+          "recommendation": "Attach a web filter (or DNS filter) and an application control sensor to the rules that carry traffic to the internet.",
+          "compliance": [
+            {
+              "framework": "CIS Controls",
+              "control": "9.3",
+              "description": "Maintain and enforce network-based URL filters."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "9.2",
+              "description": "Use DNS filtering services."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "FortiOS Hardening your FortiGate",
+              "source": "Fortinet",
+              "url": "https://docs.fortinet.com/document/fortigate/latest/best-practices/555436/hardening"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-POLICY-029",
+          "title": "Allow rules permit application 'any'",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "PAN-OS allow rules use application 'any', so App-ID does not restrict them.",
+          "impact": "Any application can run over the ports the rule opens, including tunnelling and remote-access tools, which defeats the purpose of an application-aware firewall.",
+          "recommendation": "Replace 'any' with the applications the rule exists for (use Policy Optimizer to see what each rule actually carries) and set service to application-default.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.5",
+              "description": "All services, protocols and ports allowed are identified, approved and have a defined business need."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-4",
+              "description": "Information flow enforcement."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Palo Alto Networks Best Practices: Device Management",
+              "source": "Palo Alto Networks",
+              "url": "https://docs.paloaltonetworks.com/best-practices"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-POLICY-030",
+          "title": "Applications allowed on any port (service 'any')",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "PAN-OS allow rules name applications but set service 'any' instead of application-default.",
+          "impact": "The named applications are allowed on every port, so they can be used to evade port-based controls elsewhere and to reach services on non-standard ports.",
+          "recommendation": "Set service to 'application-default' (or list the specific ports the application needs).",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.5",
+              "description": "All services, protocols and ports allowed are identified, approved and have a defined business need."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7(1)",
+              "description": "Least functionality: periodic review."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco ASA, Fortinet FortiGate and Palo Alto firewalls",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Palo Alto Networks Best Practices: Device Management",
+              "source": "Palo Alto Networks",
+              "url": "https://docs.paloaltonetworks.com/best-practices"
+            },
+            {
+              "title": "NIST SP 800-53 Rev. 5, Security and Privacy Controls",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+            }
+          ]
         }
       ]
     },

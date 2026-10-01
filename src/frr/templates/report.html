@@ -1,0 +1,621 @@
+
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>FICORE — Firewall Configuration Review Engine Report</title>
+  <style>
+    /* Print the colours the report was designed with.  Browsers drop background
+       graphics by default, which turned the cover (white text on navy) and all
+       66 severity badges (white text on a colour) into white-on-white.  The
+       print block below then makes the report legible on a mono printer, where
+       the colour carries no information at all. */
+    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #202124; background: #f5f7fb;
+           -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .page { max-width: 1120px; margin: 0 auto; padding: 36px; background: #ffffff; }
+    .cover { background: #17233c; color: #ffffff; padding: 34px; margin: -36px -36px 28px; }
+    .cover h1 { color: #ffffff; margin: 0 0 12px; }
+    .cover p { margin: 6px 0; color: #dbe7ff; }
+    h1, h2, h3 { color: #17233c; }
+    h2 { margin-top: 30px; border-bottom: 2px solid #d5d9e2; padding-bottom: 8px; }
+    h3 { margin-top: 22px; }
+    .summary-grid { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+    .summary-card { box-sizing: border-box; flex: 1 1 165px; min-width: 150px; border: 1px solid #d5d9e2; padding: 12px; background: #f8fafc; }
+    .summary-card span { display: block; color: #5f6b7a; font-size: 12px; text-transform: uppercase; }
+    .summary-card strong { display: block; margin-top: 6px; font-size: 18px; }
+    .notice { border-left: 4px solid #1d5fd1; background: #f3f7ff; padding: 14px; }
+    .finding { border: 1px solid #d5d9e2; border-left: 5px solid #1d5fd1; padding: 16px; margin: 16px 0; background: #ffffff; page-break-inside: avoid; }
+    .severity, .status { display: inline-block; font-weight: bold; text-transform: uppercase; background: #eef4ff; color: #17233c; padding: 4px 8px; }
+    .pass { color: #137333; font-weight: bold; text-transform: uppercase; }
+    .fail { color: #b3261e; font-weight: bold; text-transform: uppercase; }
+    .investigate, .manual { color: #9a6700; font-weight: bold; text-transform: uppercase; }
+    .informational { color: #5f6b7a; font-weight: bold; text-transform: uppercase; }
+    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+    td, th { border: 1px solid #d5d9e2; padding: 8px; text-align: left; vertical-align: top; }
+    th { background: #eef2f7; color: #435061; font-size: 12px; text-transform: uppercase; }
+    code { background: #f1f5f9; padding: 2px 4px; }
+    .contents a { color: #1d5fd1; text-decoration: none; }
+    .toc a { color: #1d5fd1; text-decoration: none; font-weight: bold; }
+    .toc td:first-child { width: 34px; color: #5f6b7a; }
+    td.count, th.count { text-align: right; width: 74px; font-variant-numeric: tabular-nums; }
+    .findings-index td.count { text-align: right; font-variant-numeric: tabular-nums; width: 74px; }
+    .findings-index a { color: #1d5fd1; text-decoration: none; font-weight: bold; }
+    /* Severity is carried by the word inside the badge, never by colour alone:
+       #9a6700 (medium) and #5f6b7a (info) converted to the identical grey, so a
+       mono print could not tell them apart.  The four actionable severities are
+       dark badges and the two advisory ones are light, which survives greyscale
+       and also reads for a colour-blind reader. */
+    .sev-badge { display: inline-block; min-width: 66px; text-align: center; padding: 3px 8px;
+      border-radius: 3px; font-size: 11px; font-weight: bold; text-transform: uppercase;
+      color: #ffffff; border: 1px solid transparent; }
+    .sev-critical { background: #6d0f1a; }
+    .sev-high { background: #b3261e; }
+    .sev-medium { background: #9a6700; }
+    .sev-low { background: #e8eee4; color: #2f4526; border-color: #9db292; }
+    .sev-info { background: #eceff2; color: #3c4756; border-color: #b6c0cc; border-style: dashed; }
+    .control { border: 1px solid #d5d9e2; border-left: 5px solid #1d5fd1; margin: 14px 0; background: #ffffff; page-break-inside: avoid; }
+    /* The browser's own disclosure marker is used: a CSS-escaped triangle
+       rendered as a missing glyph in the report font. */
+    .control > summary { cursor: pointer; padding: 12px 16px;
+      background: #f8fafc; border-bottom: 1px solid #d5d9e2; }
+    .control > summary:hover { background: #eef2f7; }
+    .control-title { font-weight: bold; color: #17233c; }
+    .control-meta { display: block; margin-top: 4px; color: #5f6b7a; font-size: 12px; }
+    .control-body { padding: 4px 16px 16px; }
+    .instance-table { font-size: 13px; }
+    /* Rule A shadows rule B: blue is matched first, amber is never matched. */
+    .relation-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; }
+    .relation-table th, .relation-table td { padding: 3px 6px; border-bottom: 1px solid #dde3ea; text-align: left; vertical-align: top; }
+    .relation-table .rule-a { border-left: 3px solid #2f6ee8; }
+    .relation-table .rule-b { border-left: 3px solid #d98a1c; color: #5a4a36; }
+    .relation-table thead .rule-a { color: #2f6ee8; }
+    .relation-table thead .rule-b { color: #b36b00; }
+    .relation-verdict { margin-top: 6px; padding: 6px 8px; border-left: 3px solid #2f6ee8; background: #eef4ff; }
+    .relation-verdict.serious { border-left-color: #c62828; background: #fdecea; }
+    .observation { margin: 4px 0 8px; }
+    .observation > summary { cursor: pointer; color: #24478f; }
+    .observation-table th { width: 34%; text-align: left; font-weight: 600; color: #3c4756;
+                            background: #f7f9fc; white-space: nowrap; }
+    .observation-table td, .observation-table th { padding: 4px 8px; font-size: 12px; }
+    .config-block { background: #f4f6f9; border: 1px solid #dde3ea; border-radius: 4px; padding: 10px 12px;
+                    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+                    white-space: pre-wrap; overflow-x: auto; margin: 8px 0; }
+    .instance-table code { font-size: 12px; }
+    /* Proof of concept: the export as it sits in the file, line numbers down
+       the side and the finding's line marked -- a screenshot of the config. */
+    .poc { margin: 10px 0 16px; border: 1px solid #c9d3e0; border-radius: 6px; overflow: hidden;
+           page-break-inside: avoid; break-inside: avoid; }
+    .poc figcaption { background: #eef2f7; border-bottom: 1px solid #c9d3e0; padding: 6px 10px;
+                      font-size: 12px; color: #334155; }
+    .poc figcaption .poc-detail { display: block; color: #5f6b7a; margin-top: 2px; }
+    .poc-code { background: #fbfcfe; overflow-x: auto; }
+    .poc-code table { border: 0; margin: 0; width: 100%; border-collapse: collapse; }
+    .poc-code td { border: 0; padding: 0 10px; font-family: ui-monospace, SFMono-Regular, Menlo, "DejaVu Sans Mono", monospace;
+                   font-size: 11.5px; line-height: 1.55; white-space: pre; vertical-align: top; }
+    .poc-code td.ln { width: 1%; text-align: right; color: #8a96a8; background: #f1f4f8; border-right: 1px solid #dde3ea;
+                      user-select: none; }
+    .poc-code tr.poc-header td.tx { color: #1e3a8a; }
+    .poc-code tr.poc-gap td { color: #8a96a8; }
+    .poc-code tr.poc-proof td { background: #fff4cc; font-weight: 700; }
+    .poc-code tr.poc-proof td.ln { background: #fde68a; color: #7c2d12; box-shadow: inset 3px 0 0 #dc2626; }
+    .poc-code .poc-mark { color: #b91c1c; font-weight: 700; font-family: Arial, sans-serif; font-size: 11px; }
+    .bulk-toggle { display: flex; gap: 8px; margin: 10px 0; }
+    .bulk-toggle button { font: inherit; font-size: 12px; padding: 5px 12px; border: 1px solid #c9d3e0; border-radius: 4px;
+                          background: #f7f9fc; color: #1e3a8a; cursor: pointer; }
+    .bulk-toggle button:hover { background: #eef2f7; }
+    @media print { .bulk-toggle { display: none; } }
+    .proof-tag { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 10px; background: #eef2f7;
+                 color: #475569; font-size: 11px; }
+    .poc-note { font-size: 12px; color: #5f6b7a; margin: -6px 0 12px; }
+    @media print {
+      .poc-code td.tx { white-space: pre-wrap; word-break: break-all; }
+      .poc-code td.ln { white-space: nowrap; width: 3.2em; }
+      /* The rule snapshot restates what the evidence text and the proof of
+         concept already show; on paper it tripled every row. It stays one
+         click away in the HTML. */
+      details.observation { display: none; }
+    }
+    @media print {
+      /* Everything must be visible in the PDF, whatever the reader collapsed. */
+      .control { page-break-inside: auto; }
+      .control > .control-body { display: block !important; }
+      .control > summary { list-style: none; }
+      /* A long table must not lose its header on the second page. */
+      thead { display: table-header-group; }
+      tr, td, th { page-break-inside: avoid; }
+      h2, h3 { page-break-after: avoid; }
+      /* Legible if the reader prints in black and white, or with background
+         graphics switched off: the cover keeps its text and every badge keeps
+         its word. */
+      .cover { background: #ffffff !important; color: #17233c !important;
+               border: 2px solid #17233c; margin: 0 0 20px; padding: 20px; }
+      .cover h1, .cover p { color: #17233c !important; }
+      .page { padding: 0; }
+      a { color: #17233c; text-decoration: none; }
+    }
+    @page { size: A4; margin: 16mm 14mm; }
+    .small { color: #5f6b7a; font-size: 13px; }
+    .summary-text { line-height: 1.55; max-width: 980px; }
+    /* Six cards, five 12px gaps: a 17% basis overflows the print column and
+       drops "Overall risk" onto a row of its own. */
+    @media print { .summary-grid { gap: 8px; } .summary-card { flex: 1 1 14%; min-width: 0; padding: 8px; } }
+    .framework-filter { margin: 12px 0 18px; }
+  .framework-filter label { font-weight: 700; margin-right: 8px; }
+  .framework-filter select { padding: 6px 10px; font: inherit; border: 1px solid #c9d3e0; border-radius: 4px; }
+  @media print { .framework-filter { display: none; } }
+</style>
+</head>
+<body>
+{% macro finding_details(group) -%}
+  <details class="control" id="{{ group.anchor }}"{% if not group.collapse %} open{% endif %}>
+    <summary>
+      <span class="sev-badge sev-{{ group.severity }}">{{ group.severity }}</span>
+      <span class="control-title">{{ group.title }}</span>
+      <span class="control-meta">
+        {{ group.rule_id }} &middot;
+        {{ group.band_label }} &middot;
+        {{ group.count }} instance{% if group.count != 1 %}s{% endif %} across
+        {{ group.target_count }} target{% if group.target_count != 1 %}s{% endif %} &middot;
+        {{ group.status | replace("_", " ") | title }}{% if group.state %} &middot; <strong>{{ group.state | replace("_", " ") | title }}</strong>{% endif %}
+      </span>
+    </summary>
+    <div class="control-body">
+      <p>{{ group.description }}</p>
+      {% if group.pocs %}
+      <h4>Proof of concept</h4>
+      {% for poc in group.pocs %}
+      <figure class="poc">
+        <figcaption><strong>Figure {{ poc.figure }}</strong> &mdash; {{ poc.target }} configuration export{% if poc.first %}, lines {{ poc.first }}&ndash;{{ poc.last }}{% endif %}{% if poc.line %} &middot; finding on line {{ poc.line }}{% endif %}
+          {% if poc.detail %}<span class="poc-detail">{{ poc.detail }}</span>{% endif %}</figcaption>
+        <div class="poc-code"><table>
+          {% if poc.lines %}{% for row in poc.lines %}<tr class="poc-{{ row.role }}"><td class="ln">{% if row.number %}{{ row.number }}{% else %}&#8943;{% endif %}</td><td class="tx">{% if row.role != "gap" %}{{ row.text }}{% endif %}{% if row.role == "proof" %}   <span class="poc-mark">&#9664; finding</span>{% endif %}</td></tr>
+          {% endfor %}{% else %}<tr class="poc-proof"><td class="ln">{{ poc.line or "&mdash;" | safe }}</td><td class="tx">{{ poc.snippet }}   <span class="poc-mark">&#9664; finding</span></td></tr>{% endif %}
+        </table></div>
+      </figure>
+      {% if not poc.lines and poc.context %}<p class="poc-note">Read from {{ poc.context }}.</p>{% endif %}
+      {% endfor %}
+      {% if group.count > group.pocs | length %}<p class="poc-note">{{ group.pocs | length }} of {{ group.count }} instances shown, the most exposed first. Every instance's own line is quoted in <em>Affected targets and evidence</em> below.</p>{% endif %}
+      {% endif %}
+      {% if group.impact %}<h4>Impact</h4>
+      <p>{{ group.impact }}</p>{% endif %}
+      {% if group.recommendation %}<h4>Recommendation</h4>
+      <p>{{ group.recommendation }}</p>{% endif %}
+      {% for flow in group.flow_notes %}<p class="small"><strong>Network-flow test case {{ flow.id }}</strong>{% if flow.nipper_issue %} (Nipper: {{ flow.nipper_issue }}){% endif %}
+         is the same condition and matched {{ flow.matched }} rule{% if flow.matched != 1 %}s{% endif %}{% if flow.matched != group.count %}; its definition differs slightly, so the counts need not agree{% endif %}.</p>{% endfor %}
+      {% if caller is defined %}{{ caller() }}{% endif %}
+      {% if group.remediation_commands %}
+      <h4>How the change is made on this platform</h4>
+      <p class="small">{{ group.remediation_commands[0] }}</p>
+      <pre class="config-block">{% for line in group.remediation_commands[1] %}{{ line }}
+{% endfor %}</pre>
+      {% endif %}
+
+      {% if group.instances %}
+      <h4>Affected targets and evidence</h4>
+      <table class="instance-table">
+        <thead><tr><th>#</th><th>Target</th><th>Location</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {% for instance in group.instances %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ instance.target }}{% if instance.detail %}<br><span class="small">{{ instance.detail }}</span>{% endif %}</td>
+            <td>{{ instance.location }}</td>
+            <td>
+              {% if instance.observation %}
+              <details class="observation"><summary class="small">What was analysed &mdash; {{ instance.observation.subject }}</summary>
+                <table class="instance-table observation-table">
+                  <tbody>{% for label, value in instance.observation.rows %}<tr><th>{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
+                </table>
+              </details>
+              {% endif %}
+              {% for item in instance.evidence %}
+                {{ item.detail }}
+                {% if item.raw_snippet %}<br><strong>{% if item.proof_status == "insertion_point" %}Add it here{% else %}Config proof{% endif %}{% if item.raw_line_number %}, line {{ item.raw_line_number }}{% endif %}:</strong>
+                  <code>{{ item.raw_snippet }}</code>{% if item.raw_context %}<br><span class="small">declared under <code>{{ item.raw_context }}</code></span>{% endif %}
+                {% elif item.proof_status == "absent_from_export" %}<br><span class="proof-tag">Not configured in the export</span>
+                {% elif item.proof_status == "derived" %}<br><span class="proof-tag">Computed across several statements</span>
+                {% endif %}
+                {% if not loop.last %}<br>{% endif %}
+              {% endfor %}
+              {% if instance.rule_advice %}<div class="relation-verdict"><strong>What to do for this rule:</strong> {{ instance.rule_advice }}</div>{% endif %}
+              {% if instance.relation %}{% set rel = instance.relation %}
+              <table class="relation-table">
+                <thead><tr><th></th>
+                  <th class="rule-a">A &mdash; {{ rel.earlier.name }} ({{ side_ref(rel.earlier) }}{% if rel.earlier.start_line %}, line {{ rel.earlier.start_line }}{% endif %}) &middot; matched first</th>
+                  <th class="rule-b">B &mdash; {{ rel.later.name }} ({{ side_ref(rel.later) }}{% if rel.later.start_line %}, line {{ rel.later.start_line }}{% endif %}) &middot; {% if rel.kind == "full-shadow" %}never matched{% else %}never applied{% endif %}</th>
+                  <th>Why</th></tr></thead>
+                <tbody>{% for row in rel.fields %}<tr><th>{{ row.field }}</th><td class="rule-a">{{ row.earlier }}</td><td class="rule-b">{{ row.later }}</td>
+                  <td>{% if row.relation == "same" %}same{% elif row.relation == "inside" %}inside A{% else %}opposite{% endif %}</td></tr>{% endfor %}</tbody>
+              </table>
+              {% if rel.also_covered_by %}<span class="small">Also covered by: {{ rel.also_covered_by | join(", ") }}</span>{% endif %}
+              <div class="relation-verdict{% if rel.verdict_kind == "conflict_permits" %} serious{% endif %}"><strong>Verdict:</strong> {{ rel.verdict }}</div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if group.omitted %}
+      <p class="notice"><strong>{{ group.shown }} of {{ group.count }} affected targets are listed above</strong>,
+         chosen by risk priority so the most serious appear first. The remaining {{ group.omitted }} are the same
+         condition on other targets and carry the same remediation; they are counted in every total in this report
+         and are not a separate problem. Every affected target is listed in the Action tracker workbook.</p>
+      {% endif %}
+      {% endif %}
+
+      {% if group.compliance %}<h4>Compliance Mapping</h4>
+      <ul>{% for item in group.compliance %}<li>{{ item.framework }} {{ item.control }}: {{ item.description }}</li>{% endfor %}</ul>{% endif %}
+      {% if group.references %}<h4>References</h4>
+      <ul>{% for ref in group.references %}<li>{{ ref.title }} - {{ ref.source }}{% if ref.url %} ({{ ref.url }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+    </div>
+  </details>
+{%- endmacro %}
+  <main class="page">
+  <section class="cover">
+    <h1>{{ outline.TITLE }}</h1>
+    <p><strong>Produced by:</strong> {{ outline.PRODUCER }}</p>
+    <p><strong>Vendor:</strong> {{ result.vendor }}</p>
+    <p><strong>Generated:</strong> {{ generated_at }}</p>
+    <p><strong>Report Type:</strong> {{ outline.report_type(result.review_type) }}</p>
+  </section>
+
+  <h2 id="summary">{{ outline.SECTIONS["summary"].title }}</h2>
+  <p class="summary-text">{{ data.executive_summary }}</p>
+  {% if result.review_type == "rescan" %}
+  <section class="notice">
+    <h3>Original Scan vs Latest Rescan</h3>
+    <p><strong>Original scan ID:</strong> {{ result.baseline_review_id }}</p>
+    <p>{{ outline.html("rescan") }}</p>
+  </section>
+  <div class="summary-grid">
+    <div class="summary-card"><span>Original Findings</span><strong>{{ result.rescan_verifications | length }}</strong></div>
+    <div class="summary-card"><span>Resolved</span><strong>{{ result.rescan_verifications | selectattr("status", "equalto", "resolved") | list | length }}</strong></div>
+    <div class="summary-card"><span>Still Present</span><strong>{{ result.rescan_verifications | selectattr("status", "equalto", "still_present") | list | length }}</strong></div>
+  </div>
+  <table>
+    <thead><tr><th>Original Vulnerability</th><th>Severity</th><th>Latest Rescan Status</th></tr></thead>
+    <tbody>{% for item in result.rescan_verifications %}<tr><td>{{ item.title }}</td><td>{{ item.severity }}</td><td class="{% if item.status == 'resolved' %}pass{% else %}fail{% endif %}">{{ item.status | replace("_", " ") }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <div class="summary-grid">
+    <div class="summary-card"><span>Audited Devices</span><strong>{{ data.device_count }}</strong></div>
+    <div class="summary-card"><span>Findings</span><strong>{{ data.finding_groups | length }}</strong></div>
+    <div class="summary-card"><span>Affected Instances</span><strong>{{ result.findings | length }}</strong></div>
+    <div class="summary-card"><span>Failed Controls</span><strong>{{ data.status_counts.fail }}</strong></div>
+    <div class="summary-card"><span>High/Critical</span><strong>{{ data.severity_counts.critical + data.severity_counts.high }}</strong></div>
+    <div class="summary-card"><span>Overall Risk</span><strong>{{ data.overall_risk }}</strong></div>
+  </div>
+  <p class="notice">{{ outline.html("overall_risk", risk=data.overall_risk) }}</p>
+  <h3>Control outcomes</h3>
+  <p class="small">{{ outline.html("control_outcomes") }}</p>
+  <table>
+    <thead><tr><th>Status</th><th class="count">Controls</th><th>Meaning</th><th>Who acts</th></tr></thead>
+    <tbody>
+      {% for key, label, meaning, who in outline.CONTROL_OUTCOMES %}<tr><td class="{{ 'investigate' if key == 'info' else key }}">{{ label }}</td><td class="count">{{ data.status_counts[key] }}</td><td>{{ meaning }}</td><td>{{ who }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="small">{{ outline.html("compliance_population", fail=data.compliance_status_counts.fail, passed=data.compliance_status_counts.pass, manual=data.compliance_status_counts.investigate, informational=data.compliance_status_counts.informational) }}</p>
+
+  <h2 id="contents">Contents</h2>
+  <table class="toc">
+    <thead><tr><th>#</th><th>Section</th><th>What it covers</th><th class="count">Items</th></tr></thead>
+    <tbody>
+      {% for row in data.contents %}<tr><td>{{ loop.index }}</td><td><a href="#{{ row.key }}">{{ row.title }}</a></td><td>{{ row.covers }}</td><td class="count">{{ row["items"] }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="small">{{ outline.html("contents") }} {{ outline.html("contents_expand") }}</p>
+
+  <h2 id="your-report">{{ outline.SECTIONS["your-report"].title }}</h2>
+  <p class="notice">{{ outline.html("disclaimer") }}</p>
+  <table>
+    <thead><tr><th>Convention</th><th>Description</th></tr></thead>
+    <tbody>
+      {% for label, text in outline.CONVENTIONS %}<tr><td>{{ label }}</td><td>{{ outline.html(text) }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2 id="scope">{{ outline.SECTIONS["scope"].title }}</h2>
+  <table>
+    <thead><tr><th>Device</th><th>Name</th><th>Context</th><th>OS</th><th>Type</th></tr></thead>
+    <tbody>
+      {% for item in result.inventory_contexts %}
+      <tr>
+        <td>{{ item.device_type or item.vendor }}</td>
+        <td>{{ item.device_name or item.system_settings.hostname or "Unknown" }}</td>
+        <td>{{ item.context_name or "Default" }}</td>
+        <td>{{ item.os_name or "" }} {{ item.os_version or "" }}</td>
+        <td>{% if item.is_virtual %}Virtual{% else %}Physical{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h3>Findings per audited device</h3>
+  <p class="small">{{ outline.html("per_device") }}</p>
+  <table>
+    <thead><tr><th>Device</th><th>Name</th><th>Context</th><th class="count">Rules</th><th class="count">Controls</th><th class="count">Instances</th><th>Highest rating</th></tr></thead>
+    <tbody>
+      {% for row in data.device_finding_rows %}
+      <tr>
+        <td>{{ row.device }}</td>
+        <td>{{ row.name }}</td>
+        <td>{{ row.context }}{% if row.kind == "Virtual" %} <span class="small">(virtual)</span>{% endif %}</td>
+        <td class="count">{{ row.rules }}</td>
+        <td class="count">{{ row.controls }}</td>
+        <td class="count">{{ row.instances }}</td>
+        <td class="{% if row.highest in ['Critical', 'High'] %}fail{% elif row.highest == 'None' %}pass{% endif %}">{{ row.highest }}{% if row.manual %} <span class="small">+ manual</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2 id="coverage">{{ outline.SECTIONS["coverage"].title }}</h2>
+  <p>{{ result.analysis_coverage.summary }}</p>
+  <table><thead><tr><th>Coverage score</th><th>Confidence</th><th>Status</th><th>Detected format</th></tr></thead>
+  <tbody><tr><td>{{ result.analysis_coverage.score }}/100</td><td>{{ result.analysis_coverage.confidence }}</td><td>{{ result.analysis_coverage.status }}</td><td>{{ result.analysis_coverage.detected_format }}</td></tr></tbody></table>
+  {% if result.analysis_coverage.gaps %}<h3>Known gaps</h3><ul>{% for gap in result.analysis_coverage.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+  {% if result.analysis_coverage.unsupported_capabilities %}<h3>Manual or unsupported areas</h3><ul>{% for gap in result.analysis_coverage.unsupported_capabilities %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+
+  <h3>Rule-level analysis</h3>
+  <ul class="small">
+    <li><strong>Network-flow test cases:</strong> {{ data.flow_assessment.counts.fail }} failed, {{ data.flow_assessment.counts.pass }} passed,
+      {{ data.flow_assessment.counts.not_assessed }} not assessed, over {{ data.flow_assessment.evaluated_rule_count }} enabled allow rules.
+      Failures are reported under <a href="#technical-findings">Confirmed Vulnerabilities</a>; passes are listed in the Appendix.</li>
+    <li><strong>Rule ordering:</strong> {% if data.conflict_groups %}{% for group in data.conflict_groups %}{{ group.label | lower }} on {{ group.rule_count }} rule{% if group.rule_count != 1 %}s{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}, reported as findings (shadowed, contradicting and overlapping rules){% else %}no ordered conflict was confirmed{% endif %}.</li>
+    <li><strong>NAT and route reachability:</strong> {% if data.reachability_groups %}{% for group in data.reachability_groups %}{{ group.label | lower }} for {{ group.count }} polic{% if group.count == 1 %}y{% else %}ies{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}. A path is confirmed only when policy, translation, routing and egress interface all correlate; a rule with no route at all is a finding{% else %}no paths were traced{% endif %}.</li>
+  </ul>
+  {% if result.policy_conflict_summary.not_analysed %}
+  <p class="notice"><strong>Not assessed in this review.</strong> Rule-ordering analysis compares every
+  rule against every earlier rule in the same evaluation domain, which is not tractable on a very large
+  rulebase. The following were left unassessed, and their absence from the table above is not a
+  statement that they are free of shadowing:</p>
+  <ul>{% for note in result.policy_conflict_summary.not_analysed %}<li>{{ note }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if result.reachability_summary.not_analysed %}
+  <p class="notice"><strong>Not assessed in this review.</strong> Tracing a path per rule expands every
+  endpoint of that rule against NAT and the routing table, which is not tractable on a very large
+  rulebase. The following were left untraced, and their absence above is not a statement that their
+  traffic is reachable or unreachable:</p>
+  <ul>{% for note in result.reachability_summary.not_analysed %}<li>{{ note }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if result.reachability_summary.orphan_nat_policy_ids %}<p class="small">NAT policies without a correlated security policy: {{ result.reachability_summary.orphan_nat_policy_ids | join(", ") }}</p>{% endif %}
+
+  <h2 id="risk">{{ outline.SECTIONS["risk"].title }}</h2>
+  {% if data.risk_summary.has_data %}
+  <p class="small">{{ data.risk_summary.basis }}</p>
+  <table><thead><tr><th>Band</th><th>What it means</th><th>Findings</th></tr></thead><tbody>
+    {% for band, meaning in outline.BANDS %}<tr><td><strong>{{ band }}</strong></td><td>{{ meaning }}</td><td class="count">{{ data.risk_summary.bands.get(band, 0) }}</td></tr>
+    {% endfor %}
+  </tbody></table>
+  <h3>Where the findings sit</h3>
+  <table><thead><tr><th>Exposure</th><th>Findings</th></tr></thead><tbody>
+  {% for name, count in data.risk_summary.exposure.items() %}
+    <tr><td>{{ name | replace("undetermined", "not established from the export") }}</td><td class="count">{{ count }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+  <h3>Impact against ease of exploitation</h3>
+  <table><thead><tr><th>Severity</th><th>Ease</th><th>Findings</th></tr></thead><tbody>
+  {% for cell in data.risk_summary.matrix %}<tr><td>{{ cell.severity | title }}</td><td>{{ cell.ease | title }}</td><td class="count">{{ cell.count }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="notice">{{ outline.html("no_risk") }}</p>{% endif %}
+
+  <h2 id="technical-findings">{{ outline.SECTIONS["technical-findings"].title }}</h2>
+  <p class="small">{{ outline.html("confirmed") }}</p>
+  <div class="bulk-toggle"><button type="button" data-toggle="confirmed" data-open="1">Expand all</button><button type="button" data-toggle="confirmed" data-open="0">Collapse all</button></div>
+  <table class="findings-index">
+    <thead><tr><th>#</th><th>Severity</th><th>Priority</th><th>Vulnerability</th><th>Affected targets</th><th class="count">Rules</th><th>Fix</th><th>Frameworks</th></tr></thead>
+    <tbody>
+      {% set ns = namespace(divider=false) %}
+      {% for group in data.confirmed_groups %}
+      {% if not group.actionable and not ns.divider %}
+        {% set ns.divider = true %}
+      <tr class="severity-divider">
+        <td colspan="8"><strong>Low</strong> &mdash; confirmed hygiene issues, below the remediation plan above.</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td class="count">{{ loop.index }}</td>
+        <td><span class="sev-badge sev-{{ group.severity }}">{{ group.severity }}</span></td>
+        <td><strong>{{ group.band_label }}</strong></td>
+        <td><a href="#{{ group.anchor }}">{{ group.title }}</a><br><span class="small"><code>{{ group.rule_id }}</code>{% if group.state %} &middot; {{ group.state | replace("_", " ") }}{% endif %}</span></td>
+        <td>{{ group.target_summary }}</td>
+        <td class="count">{{ group.count }}</td>
+        <td>{{ (group.fix | title) if group.fix else "&mdash;" | safe }}</td>
+        <td class="small">{{ group.frameworks or "&mdash;" | safe }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div data-group="confirmed">
+  {% for group in data.confirmed_groups %}{{ finding_details(group) }}{% endfor %}
+  </div>
+
+  <h2 id="manual-validation">{{ outline.SECTIONS["manual-validation"].title }}</h2>
+  {% if data.manual_groups %}
+  <p class="small">{{ outline.html("manual") }}</p>
+  <div class="bulk-toggle"><button type="button" data-toggle="manual" data-open="1">Expand all</button><button type="button" data-toggle="manual" data-open="0">Collapse all</button></div>
+  <table class="findings-index">
+    <thead><tr><th>#</th><th>Severity</th><th>Item to validate</th><th>Affected targets</th><th class="count">Items</th><th>Why the export cannot settle it</th></tr></thead>
+    <tbody>
+      {% for group in data.manual_groups %}
+      <tr>
+        <td class="count">{{ loop.index }}</td>
+        <td><span class="sev-badge sev-{{ group.severity }}">{{ group.severity }}</span></td>
+        <td><a href="#{{ group.anchor }}">{{ group.title }}</a><br><span class="small"><code>{{ group.rule_id }}</code></span></td>
+        <td>{{ group.target_summary }}</td>
+        <td class="count">{{ group.validation.count if group.validation else group.count }}</td>
+        <td class="small">{{ group.validation.why_manual if group.validation and group.validation.why_manual else "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <div data-group="manual">
+  {% for group in data.manual_groups %}{% call finding_details(group) %}{% set v = group.validation %}{% if v %}
+      <h4>How to validate</h4>
+      {% if v.why_manual %}<p class="small"><strong>Why the export cannot settle this:</strong> {{ v.why_manual }}</p>{% endif %}
+      <ol>{% for step in v.instructions %}<li>{{ step }}</li>{% endfor %}</ol>
+      {% if v.commands %}<p class="small"><strong>Commands that answer it:</strong></p>
+      <ul class="small">{% for item in v.commands %}<li><code>{{ item }}</code></li>{% endfor %}</ul>{% endif %}
+      {% if v.evidence_required %}<p class="small"><strong>Evidence required:</strong></p>
+      <ul class="small">{% for item in v.evidence_required %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+      <p class="small"><strong>Pass:</strong> {{ v.pass_criteria }}<br><strong>Fail:</strong> {{ v.fail_criteria }}</p>
+      <table class="instance-table">
+        <thead><tr><th>#</th><th>Tracker ID</th><th>Target</th><th>Status</th><th>Assessor notes</th></tr></thead>
+        <tbody>
+          {% for task in v.tasks %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td><code>{{ task.id }}</code></td>
+            <td>{{ task.device_name or "Unknown" }}{% if task.context_name %} / {{ task.context_name }}{% endif %}</td>
+            <td>{{ task.status | replace("_", " ") | title }}</td>
+            <td>{{ task.assessor_notes or "" }}{% if task.evidence_record %}<br><strong>Evidence:</strong> {{ task.evidence_record }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>{% endif %}{% endcall %}{% endfor %}
+  </div>
+  {% else %}<p>No item in this review needs manual validation.</p>{% endif %}
+
+  <h2 id="custom-checklist">{{ outline.SECTIONS["custom-checklist"].title }}</h2>
+  {% if result.custom_checks %}
+  <p><strong>Total:</strong> {{ result.custom_checks | length }} |
+     <strong>Passed:</strong> {{ data.checklist_counts.passed }} |
+     <strong>Failed:</strong> {{ data.checklist_counts.failed }}
+     {% if data.checklist_counts.confirm %}| <strong>Confirm mapping:</strong> {{ data.checklist_counts.confirm }}{% endif %}
+     {% if data.checklist_counts.not_assessed %}| <strong>Not assessed:</strong> {{ data.checklist_counts.not_assessed }}{% endif %}</p>
+  <table>
+    <thead><tr><th>Item</th><th>Expected</th><th>Operator</th><th>Status</th><th>Evidence</th></tr></thead>
+    <tbody>
+      {% for item in result.custom_checks %}
+      <tr>
+        <td>{{ item.title }}</td>
+        <td>{{ item.expected }}</td>
+        <td>{{ item.operator }}</td>
+        <td class="{% if item.status == 'pass' %}pass{% elif item.status == 'fail' %}fail{% else %}manual{% endif %}">
+          {% if item.status == 'pass' %}Pass{% elif item.status == 'fail' %}Fail
+          {% elif item.status == 'confirm_mapping' %}Confirm mapping
+          {% elif item.status == 'unmapped' %}Not assessed
+          {% elif item.status == 'unreadable' %}Unreadable
+          {% else %}{% if item.passed %}Pass{% else %}Fail{% endif %}{% endif %}</td>
+        <td>{{ item.evidence }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No custom checklist was supplied for this review.</p>
+  {% endif %}
+
+  <h2 id="compliance">{{ outline.SECTIONS["compliance"].title }}</h2>
+  <p class="notice">{{ outline.html("compliance") }}</p>
+  <p class="small">{{ outline.html("compliance_basis") }}</p>
+  {% if data.requirement_sections %}
+  <table>
+    <thead><tr><th>Framework</th><th>Control</th><th>Requirement</th><th>Status</th><th>Rating</th><th class="count">Findings</th><th>Supported by</th></tr></thead>
+    <tbody>
+      {% for section in data.requirement_sections %}
+      <tr>
+        <td>{{ section.control.framework }}</td>
+        <td><code>{{ section.control.control }}</code></td>
+        <td class="small">{{ section.control.description }}</td>
+        <td><span class="status {{ section.control.status }}">{{ section.control.status }}</span></td>
+        <td>{{ section.control.highest_severity }}</td>
+        <td class="count">{{ section.total }}</td>
+        <td class="small">{{ section.finding_titles }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p>No mapped compliance controls were produced for this review.</p>
+  {% endif %}
+
+  <h2 id="appendix">{{ outline.SECTIONS["appendix"].title }}</h2>
+  {% if data.observation_groups %}
+  <h3 id="observations">Observations</h3>
+  <p class="small">{{ outline.html("observations") }}</p>
+  <table>
+    <thead><tr><th>#</th><th>Observation</th><th>Affected targets</th><th class="count">Instances</th><th>What was observed</th></tr></thead>
+    <tbody>{% for group in data.observation_groups %}<tr><td class="count">{{ loop.index }}</td><td>{{ group.title }}<br><span class="small"><code>{{ group.rule_id }}</code></span></td>
+      <td>{{ group.target_summary }}</td><td class="count">{{ group.count }}</td><td class="small">{{ group.description }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% endif %}
+  <h3 id="benchmarks">Benchmark basis</h3>
+  {% if result.applied_benchmarks %}
+  <table>
+    <thead>
+      <tr><th>Benchmark</th><th>Version</th><th>Category</th><th>Executable Controls</th><th>Source Status</th><th>Coverage Status</th><th>Applies To</th><th>Note</th></tr>
+    </thead>
+    <tbody>
+      {% for item in result.applied_benchmarks %}
+      <tr>
+        <td>{{ item.name }}</td>
+        <td>{{ item.version or "" }}</td>
+        <td>{{ item.category }}</td>
+        <td>{{ item.executable_control_count }}/{{ item.control_count }}</td>
+        <td>{{ item.source_status }}</td>
+        <td>{{ item.coverage_status }}</td>
+        <td>{{ item.applies_to | join(", ") }}</td>
+        <td>{{ item.coverage_note or "" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No benchmark records were applied to this review.</p>
+  {% endif %}
+  {% if result.knowledge_versions %}{% set kv = result.knowledge_versions %}
+  <p>Catalogs used: rule catalog {{ kv.rule_catalog_version or "unversioned" }} (fingerprint {{ kv.rule_catalog_fingerprint or "n/a" }}); vulnerability catalog {{ kv.vulnerability_catalog_version or "unversioned" }} (fingerprint {{ kv.vulnerability_catalog_fingerprint or "n/a" }}, {{ kv.vulnerability_record_count }} advisories). A finding that differs from an earlier review of the same configuration can be traced to a catalog change by these values.</p>
+  {% endif %}
+
+  <h3 id="passed-flows">Passed network-flow test cases</h3>
+  {% if data.flow_assessment.passed %}
+  <table>
+    <thead><tr><th>ID</th><th>Test case</th><th>Question asked</th><th class="count">Rules checked</th><th class="count">Disabled would match</th><th>Scope</th></tr></thead>
+    <tbody>
+      {% for row in data.flow_assessment.passed %}
+      <tr><td>{{ row.id }}</td><td class="pass">{{ row.title }}</td><td class="small">{{ row.question }}</td><td class="count">{{ row.evaluated }}</td><td class="count">{{ row.disabled or "&ndash;" | safe }}</td><td>{{ row.scope }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>No network-flow test case passed on the extracted rulebase.</p>{% endif %}
+
+  <p class="small">Coverage matrix details are intentionally excluded from client reports and remain available inside the FICORE consultant workspace.</p>
+  </main>
+<script>
+// A linked control may be collapsed. Open the targeted section (and any
+// section containing the target) so a link from the summary tables always
+// lands on visible content.
+(function () {
+  function revealTarget() {
+    var id = window.location.hash.slice(1);
+    if (!id) { return; }
+    var node = document.getElementById(id);
+    if (!node) { return; }
+    var element = node;
+    while (element) {
+      if (element.tagName === "DETAILS") { element.open = true; }
+      element = element.parentElement;
+    }
+    node.scrollIntoView();
+  }
+  window.addEventListener("hashchange", revealTarget);
+  // Expand or collapse every vulnerability of one table at once.
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest ? event.target.closest("button[data-toggle]") : null;
+    if (!button) { return; }
+    var group = document.querySelector('[data-group="' + button.getAttribute("data-toggle") + '"]');
+    if (!group) { return; }
+    var open = button.getAttribute("data-open") === "1";
+    Array.prototype.forEach.call(group.querySelectorAll(":scope > details.control"), function (item) {
+      item.open = open;
+    });
+  });
+  window.addEventListener("DOMContentLoaded", revealTarget);
+})();
+</script>
+</body>
+</html>

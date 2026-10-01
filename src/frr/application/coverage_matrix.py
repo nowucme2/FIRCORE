@@ -1,7 +1,6 @@
+from frr.application.text import plural
 from frr.domain.common_model import CommonFirewallModel, FirewallVendor
 from frr.domain.findings import CoverageMatrix, CoverageMatrixItem
-from frr.application.text import plural
-
 
 ALL_SUPPORTED_VENDORS = [vendor.value for vendor in FirewallVendor if vendor != FirewallVendor.UNKNOWN]
 

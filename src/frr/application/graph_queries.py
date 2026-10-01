@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import re
 from collections import OrderedDict, defaultdict
-from typing import Callable
+from collections.abc import Callable
 
 from pydantic import BaseModel, Field
 
 from frr.application.finding_identity import finding_policy_id
-from frr.application.flow_semantics import display_value, flatten_address_values, is_negated
+from frr.application.flow_semantics import display_value, is_negated
 from frr.application.object_expansion import ObjectExpansionEngine
 from frr.application.review_engine import UndefinedAddressReferenceCheck, UnusedAddressObjectCheck
 from frr.application.rule_positions import assign_positions, inactive_policy_ids, is_never, rule_ref
@@ -197,8 +197,8 @@ class _Ctx:
 
 class GraphQueryEngine:
     #: Expanded models per review, shared by the queries a session asks.
-    _cache: "OrderedDict[str, tuple[ReviewResult, list[_Ctx]]]" = OrderedDict()
-    _answers: "OrderedDict[tuple, tuple[ReviewResult, QueryResult]]" = OrderedDict()
+    _cache: OrderedDict[str, tuple[ReviewResult, list[_Ctx]]] = OrderedDict()
+    _answers: OrderedDict[tuple, tuple[ReviewResult, QueryResult]] = OrderedDict()
 
     def __init__(self, result: ReviewResult) -> None:
         self.result = result

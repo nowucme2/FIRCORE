@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from hashlib import sha256
 from uuid import uuid4
@@ -586,7 +586,7 @@ class KnowledgeIntelligenceService:
         return sha256(value.encode("utf-8")).hexdigest()
 
     def _now(self) -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
 
 knowledge_intelligence_service = KnowledgeIntelligenceService()

@@ -1,17 +1,26 @@
 import re
 import xml.etree.ElementTree as ET
 
-from frr.domain.common_model import CommonFirewallModel, FirewallVendor, ParsedFirewallInventory, SecurityPolicy
+from frr.domain.common_model import (
+    CommonFirewallModel,
+    FirewallVendor,
+    ParsedFirewallInventory,
+    SecurityPolicy,
+)
+from frr.infrastructure.parsers.base import VendorParser, normalize_capture
 from frr.infrastructure.parsers.checkpoint.parser import CheckPointParser
 from frr.infrastructure.parsers.cisco_asa.parser import CiscoAsaParser
 from frr.infrastructure.parsers.cisco_ios.parser import CiscoIosParser
-from frr.infrastructure.parsers.base import VendorParser, normalize_capture
 from frr.infrastructure.parsers.fortinet.parser import FortinetParser
 from frr.infrastructure.parsers.generic import HeuristicParser
+from frr.infrastructure.parsers.hardening import attach_hardening
 from frr.infrastructure.parsers.juniper_srx.parser import JuniperSrxParser, count_junos_policies
 from frr.infrastructure.parsers.palo_alto.parser import PaloAltoParser
-from frr.infrastructure.parsers.pf.parser import OpenSourceFirewallParser, opnsense_parser, pfsense_parser
-from frr.infrastructure.parsers.hardening import attach_hardening
+from frr.infrastructure.parsers.pf.parser import (  # noqa: F401  (OpenSourceFirewallParser is re-exported)
+    OpenSourceFirewallParser,
+    opnsense_parser,
+    pfsense_parser,
+)
 from frr.infrastructure.parsers.segment_enrichment import enrich_segments
 from frr.infrastructure.parsers.sonicwall.parser import SonicWallParser
 from frr.infrastructure.parsers.sophos.parser import SophosParser

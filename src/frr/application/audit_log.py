@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
@@ -17,7 +17,7 @@ class AuditLog:
         owner_key = sha256(actor.encode("utf-8")).hexdigest()[:24]
         target = root / f"{owner_key}.jsonl"
         event = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "actor": actor,
             "action": action,
             "object_id": object_id,

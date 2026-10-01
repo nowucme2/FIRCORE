@@ -10,10 +10,9 @@ no subnets at all while Nipper counted 462 of them.
 """
 
 import ipaddress
-from functools import lru_cache
 import re
 from dataclasses import dataclass, field
-
+from functools import lru_cache
 
 #: Values that place no limit on an address dimension.  ``0.0.0.0`` on its own
 #: is included: paired with a mask it is the default route, and alone it is how
@@ -188,7 +187,7 @@ def negated_target(value: str) -> str:
 
 
 def display_value(value: str) -> str:
-    """``not:CBE_NET`` reads as ``any except CBE_NET``."""
+    """``not:LAN_NET`` reads as ``any except LAN_NET``."""
     return f"any except {negated_target(value)}" if is_negated(value) else value
 
 

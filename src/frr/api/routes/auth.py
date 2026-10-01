@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from jose import jwt
@@ -26,7 +26,7 @@ def login(payload: LoginRequest) -> TokenResponse:
     if account is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     ActivityTracker().record_login(account.email)
-    expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_minutes)
+    expires_at = datetime.now(UTC) + timedelta(minutes=settings.access_token_minutes)
     token = jwt.encode(
         {"sub": account.email, "role": account.role, "name": account.name, "exp": expires_at},
         settings.jwt_secret,

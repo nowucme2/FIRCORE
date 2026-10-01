@@ -3,13 +3,17 @@ import re
 
 from frr.application.flow_semantics import _network_from_pair, _port_spans, plausible_range
 from frr.application.rule_catalog import RuleCatalog
-from frr.infrastructure.parsers.generic import HeuristicParser
+from frr.application.rule_positions import (
+    assign_positions,
+    describe_schedule,
+    inactive_policy_ids,
+    rule_ref,
+)
 from frr.application.rule_qualifiers import qualifier_relation
-from frr.application.rule_positions import assign_positions, describe_schedule, inactive_policy_ids, rule_ref
 from frr.application.rule_relation import RuleIndex, build_relation, relation_title
 from frr.domain.common_model import CommonFirewallModel
 from frr.domain.findings import Evidence, Finding, PolicyConflict, PolicyConflictSummary
-
+from frr.infrastructure.parsers.generic import HeuristicParser
 
 #: Ports written by name.  Cisco writes most ports this way (`eq www`,
 #: `port-object eq domain`), and a name the table lacks matched only the same
@@ -255,7 +259,7 @@ class PolicyConflictEngine:
             buckets: dict[tuple, list] = {}
             for policy in policies:
                 buckets.setdefault(self._scope(policy), []).append(policy)
-            for scope_key, scoped in buckets.items():
+            for scoped in buckets.values():
                 if len(scoped) > self.MAX_SCOPE_POLICIES:
                     label = self._scope_label(model, scoped[0])
                     not_analysed.append(

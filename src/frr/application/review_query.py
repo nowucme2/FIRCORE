@@ -19,9 +19,9 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from frr.application.rule_positions import inactive_policy_ids, policy_ref
 from frr.application.flow_semantics import display_value, service_shape
 from frr.application.object_expansion import ObjectExpansionEngine
+from frr.application.rule_positions import inactive_policy_ids, policy_ref
 from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
 from frr.domain.findings import ExplainedFinding, ReviewResult
 
@@ -90,7 +90,7 @@ class _Rule:
 
 class ReviewQuery:
     #: Expanded models are costly on large rulebases; keep a few in memory.
-    _expanded_cache: "OrderedDict[str, list]" = OrderedDict()
+    _expanded_cache: OrderedDict[str, list] = OrderedDict()
 
     def __init__(self, result: ReviewResult) -> None:
         self.result = result
@@ -492,11 +492,11 @@ class ReviewQuery:
         return self._grouped(findings, "**What to fix first**, by priority", controls=5, with_fix=True)
 
     def _grouped(self, findings: list[ExplainedFinding], heading: str, controls: int = 12, with_fix: bool = False) -> str:
-        groups: "OrderedDict[str, list[ExplainedFinding]]" = OrderedDict()
+        groups: OrderedDict[str, list[ExplainedFinding]] = OrderedDict()
         for finding in findings:
             groups.setdefault(control_of(finding), []).append(finding)
         lines = [f"{heading} across {len(groups)} control{'s' if len(groups) != 1 else ''}:"]
-        for index, (control, items) in enumerate(list(groups.items())[:controls], start=1):
+        for index, (_control, items) in enumerate(list(groups.items())[:controls], start=1):
             top = items[0]
             band = top.risk.band if top.risk else "—"
             names = ", ".join(finding_link(f, instance_label(f)) for f in items[:6])

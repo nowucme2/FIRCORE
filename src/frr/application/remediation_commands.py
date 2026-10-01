@@ -74,6 +74,30 @@ _SUBJECT_BY_PREFIX = {
     "FRR-ROUTE-004": "routing-auth",
     "FRR-ZONE-001": "intrazone",
     "FRR-AAA-002": "aaa-accounting",
+    # Tier 2 (2026-10-01): each states its own change.
+    "FRR-VPN-004": "sslvpn-tls",
+    "FRR-RESILIENCE-002": "ha-monitor",
+    "FRR-LOG-005": "log-encryption",
+    "FRR-SERVICE-004": "usb-auto-install",
+    "FRR-AUTH-011": "password-recovery",
+    "FRR-AUTH-012": "master-passphrase",
+    "FRR-SERVICE-005": "dns-guard",
+    "FRR-INTF-004": "proxy-arp",
+    "FRR-MGMT-010": "icmp-to-device",
+    "FRR-LOG-006": "log-identity",
+    "FRR-MGMT-011": "permitted-ip",
+    "FRR-SERVICE-006": "content-updates",
+    "FRR-POLICY-028": "web-app-control",
+    "FRR-POLICY-029": "app-any",
+    "FRR-POLICY-030": "app-default",
+    # Families with no device change to publish: the finding is about the
+    # export, a certificate store, reachability or HA design, not one command.
+    "FRR-CERT": None,
+    "FRR-NAT": None,
+    "FRR-PARSE": None,
+    "FRR-REACH": None,
+    "FRR-RESILIENCE": None,
+    "FRR-SCOPE": None,
 }
 
 GUIDES: dict[str, RemediationGuide] = {
@@ -555,6 +579,133 @@ GUIDES: dict[str, RemediationGuide] = {
             ],
         },
     ),
+    # ----- Tier 2 (2026-10-01) -----
+    "sslvpn-tls": RemediationGuide(
+        subject="SSL-VPN protocol floor",
+        intro="The SSL-VPN minimum protocol is set under the SSL-VPN settings.",
+        commands={"Fortinet FortiOS": ["config vpn ssl settings", "    set ssl-min-proto-ver tls1-2", "end"]},
+    ),
+    "ha-monitor": RemediationGuide(
+        subject="HA interface monitoring",
+        intro="Monitored interfaces are listed in the HA settings.",
+        commands={"Fortinet FortiOS": ["config system ha", '    set monitor "<port1>" "<port2>"', "end"]},
+    ),
+    "log-encryption": RemediationGuide(
+        subject="encrypted log transport",
+        intro="Syslog over TLS is set per log destination.",
+        commands={
+            "Fortinet FortiOS": [
+                "config log syslogd setting",
+                "    set mode reliable",
+                "    set enc-algorithm high",
+                "    set certificate <client-certificate>",
+                "end",
+            ],
+        },
+    ),
+    "usb-auto-install": RemediationGuide(
+        subject="USB auto-install",
+        intro="USB auto-install is a global setting.",
+        commands={
+            "Fortinet FortiOS": [
+                "config system auto-install",
+                "    set auto-install-config disable",
+                "    set auto-install-image disable",
+                "end",
+            ],
+        },
+    ),
+    "password-recovery": RemediationGuide(
+        subject="password recovery",
+        intro="Password recovery is a global service setting.",
+        commands={"Cisco ASA": ["no service password-recovery"]},
+    ),
+    "master-passphrase": RemediationGuide(
+        subject="stored-secret encryption",
+        intro="A master passphrase protects stored secrets with AES.",
+        commands={"Cisco ASA": ["key config-key password-encryption <master-passphrase>", "password encryption aes", "write memory"]},
+    ),
+    "dns-guard": RemediationGuide(
+        subject="DNS guard",
+        intro="DNS guard is a global setting, on by default.",
+        commands={"Cisco ASA": ["dns-guard"]},
+    ),
+    "proxy-arp": RemediationGuide(
+        subject="proxy ARP",
+        intro="Proxy ARP is turned off per interface.",
+        commands={"Cisco ASA": ["sysopt noproxyarp <outside-nameif>"]},
+    ),
+    "icmp-to-device": RemediationGuide(
+        subject="ICMP to the firewall",
+        intro="ICMP to the firewall's own interfaces is controlled per interface, first match wins.",
+        commands={
+            "Cisco ASA": [
+                "icmp permit any echo-reply <outside-nameif>",
+                "icmp permit any unreachable <outside-nameif>",
+                "icmp permit any time-exceeded <outside-nameif>",
+                "icmp deny any <outside-nameif>",
+            ],
+        },
+    ),
+    "log-identity": RemediationGuide(
+        subject="log record identity",
+        intro="Timestamps and device identity are global logging settings.",
+        commands={"Cisco ASA": ["logging timestamp", "logging device-id hostname"]},
+    ),
+    "permitted-ip": RemediationGuide(
+        subject="management permitted IPs",
+        intro="Permitted IP addresses are set on the management interface.",
+        commands={
+            "Palo Alto PAN-OS": [
+                "set deviceconfig system permitted-ip <admin-subnet>",
+                "set deviceconfig system permitted-ip <monitoring-subnet>",
+                "commit",
+            ],
+        },
+    ),
+    "content-updates": RemediationGuide(
+        subject="content update schedule",
+        intro="Each content type has its own recurring schedule.",
+        commands={
+            "Palo Alto PAN-OS": [
+                "set deviceconfig system update-schedule threats recurring daily at 01:00 action download-and-install",
+                "set deviceconfig system update-schedule anti-virus recurring hourly at 15 action download-and-install",
+                "set deviceconfig system update-schedule wildfire recurring every-min action download-and-install",
+                "commit",
+            ],
+        },
+    ),
+    "web-app-control": RemediationGuide(
+        subject="web filter and application control",
+        intro="Security profiles are attached per rule.",
+        commands={
+            "Fortinet FortiOS": [
+                "config firewall policy",
+                "    edit <policy-id>",
+                "        set utm-status enable",
+                "        set webfilter-profile <web-filter>",
+                "        set application-list <app-sensor>",
+                "    next",
+                "end",
+            ],
+        },
+    ),
+    "app-any": RemediationGuide(
+        subject="rule applications",
+        intro="Applications are set per security rule.",
+        commands={
+            "Palo Alto PAN-OS": [
+                "set rulebase security rules <rule> application [ <app1> <app2> ]",
+                "set rulebase security rules <rule> service application-default",
+                "commit",
+            ],
+        },
+    ),
+    "app-default": RemediationGuide(
+        subject="rule service",
+        intro="The service is set per security rule.",
+        commands={"Palo Alto PAN-OS": ["set rulebase security rules <rule> service application-default", "commit"]},
+    ),
 }
 
 
@@ -586,6 +737,20 @@ def subject_for(control_id: str) -> str | None:
         if control_id.startswith(prefix):
             return _SUBJECT_BY_PREFIX[prefix]
     return None
+
+
+def subject_decision(control_id: str) -> tuple[str | None, str | None]:
+    """How this control's subject was decided: ``("exact"|"family"|None, subject)``.
+
+    ``None`` as the first item means nothing is written down for it -- neither
+    its id nor its family -- which tests/test_rule_registry.py reports.
+    """
+    if control_id in _SUBJECT_BY_PREFIX:
+        return "exact", _SUBJECT_BY_PREFIX[control_id]
+    for prefix in sorted(_SUBJECT_BY_PREFIX, key=len, reverse=True):
+        if control_id.startswith(prefix):
+            return "family", _SUBJECT_BY_PREFIX[prefix]
+    return None, None
 
 
 def commands_for(control_id: str, vendor: str) -> tuple[str, list[str]] | None:

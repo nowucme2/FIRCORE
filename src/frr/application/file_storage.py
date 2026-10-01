@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from re import sub
 from uuid import uuid4
-from hashlib import sha256
 
 from frr.core.config import settings
 
@@ -47,7 +47,7 @@ class ReviewFileStorage:
         target_dir.mkdir(parents=True, exist_ok=True)
         target_dir.chmod(0o700)
 
-        timestamp = timestamp_prefix or datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+        timestamp = timestamp_prefix or datetime.now(UTC).strftime("%Y%m%d%H%M%S")
         stored_name = f"{timestamp}-{uuid4().hex[:8]}-{filename}"
         target = (target_dir / stored_name).resolve()
         self._ensure_inside_root(target)
@@ -127,7 +127,7 @@ class ReviewFileStorage:
             filename=path.name,
             path=str(relative).replace("\\", "/"),
             size=stat.st_size,
-            created_at=datetime.fromtimestamp(stat.st_ctime, timezone.utc).isoformat(),
+            created_at=datetime.fromtimestamp(stat.st_ctime, UTC).isoformat(),
         )
 
     def _file_id(self, path: Path) -> str:

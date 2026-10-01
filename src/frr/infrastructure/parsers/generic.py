@@ -6,7 +6,6 @@ from frr.domain.common_model import (
     AaaSettings,
     AddressObject,
     CommonFirewallModel,
-    ScheduleObject,
     FirewallVendor,
     Interface,
     LoggingSettings,
@@ -15,16 +14,16 @@ from frr.domain.common_model import (
     NetworkZone,
     NtpSettings,
     ObjectGroup,
+    PasswordPolicy,
     Route,
+    ScheduleObject,
     SecurityPolicy,
     ServiceObject,
     SnmpSettings,
-    PasswordPolicy,
     SystemSettings,
     VpnCryptoSettings,
 )
 from frr.infrastructure.parsers.base import VendorParser, config_hash
-
 
 #: The verbs an access-list entry states its action with.  ``trust`` is
 #: Firepower's: it permits the flow and exempts it from inspection.
@@ -298,7 +297,7 @@ class HeuristicParser(VendorParser):
                 if not name:
                     continue
                 groups.append(
-                    ObjectGroup(name=name, members=self._descendant_texts(element, "%sList" % member, member))
+                    ObjectGroup(name=name, members=self._descendant_texts(element, f"{member}List", member))
                 )
         return groups
 
@@ -322,7 +321,7 @@ class HeuristicParser(VendorParser):
             # for a firewall rule, ``UserPolicy`` for an identity rule.  Only
             # the first was read, and the fallback to the ``FirewallRule``
             # element found no ``Action`` there, so every identity rule was
-            # published as a deny that records nothing: on the DC FIREWALL
+            # published as a deny that records nothing: on one Sophos
             # export four Accept rules with ``LogTraffic`` enabled, among them
             # GUEST_INTERNET_ACCESS, read as unlogged denies.  The wrapper is
             # found by the element that carries the action, so a policy type
@@ -384,10 +383,10 @@ class HeuristicParser(VendorParser):
             first = details[0] if details else element
 
             def stamp(date_tag: str, time_tag: str) -> str | None:
-                date = self._child_text(first, date_tag)
+                date = self._child_text(first, date_tag)  # noqa: B023 (called in this pass)
                 if not date:
                     return None
-                time = self._child_text(first, time_tag) or "00:00"
+                time = self._child_text(first, time_tag) or "00:00"  # noqa: B023
                 return f"{date.replace('/', '-')} {time}"
 
             if "one" in kind_text or "once" in kind_text:

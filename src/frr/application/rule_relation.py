@@ -12,7 +12,13 @@ same pair always gets the same verdict.
 import re
 
 from frr.application.flow_semantics import display_value, is_negated
-from frr.application.rule_positions import describe_schedule, is_always, rule_ref, rulebase_key, schedule_end
+from frr.application.rule_positions import (
+    describe_schedule,
+    is_always,
+    rule_ref,
+    rulebase_key,
+    schedule_end,
+)
 from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
 from frr.domain.findings import RuleFieldComparison, RuleRelation, RuleSide
 

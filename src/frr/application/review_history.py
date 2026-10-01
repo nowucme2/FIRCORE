@@ -1,9 +1,9 @@
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
-from hashlib import sha256
 
 from frr.core.config import settings
 from frr.domain.findings import ReviewResult
@@ -65,7 +65,7 @@ class ReviewHistoryStore:
             manual_validation_count=result.finding_status_counts.get("manual_validation", 0),
             informational_count=result.finding_status_counts.get("informational", 0),
             highest_severity=self._highest_severity(result),
-            created_at=datetime.now(timezone.utc).isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
             review_type=review_type,
             baseline_review_id=baseline_review_id,
             resolved_count=sum(item.status == "resolved" for item in result.rescan_verifications),

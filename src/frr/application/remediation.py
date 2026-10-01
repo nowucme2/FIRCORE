@@ -26,7 +26,6 @@ every finding has one.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from frr.application.flow_semantics import display_value
@@ -1162,6 +1161,162 @@ _PLAYBOOKS: dict[str, Playbook] = {
         verify="An administration login still works; a TLS 1.0 connection is refused. Then " + _RESCAN,
         caution="Old management clients may stop connecting; test from each before applying.",
     ),
+    # Tier 2 (2026-10-01): vendor hardening.
+    "FRR-VPN-004": Playbook(
+        action="Raise the SSL-VPN minimum protocol to TLS 1.2.",
+        risk="Remote-access sessions negotiated with TLS 1.0/1.1 can be downgraded or decrypted, exposing VPN logins on untrusted networks.",
+        steps=(
+            "Check that the FortiClient versions in use support TLS 1.2 (all supported releases do).",
+            "Set the minimum version under the SSL-VPN settings ({vpn_where}).",
+        ),
+        where="vpn",
+        verify="A FortiClient connection still succeeds; a TLS 1.0 client is refused. Then " + _RESCAN,
+        caution="Very old clients or embedded devices using SSL-VPN web mode may stop connecting.",
+    ),
+    "FRR-RESILIENCE-002": Playbook(
+        action="Monitor the data interfaces whose loss should make the cluster fail over.",
+        risk="A failed link on the primary does not trigger failover, so traffic through it stops while the cluster reports healthy.",
+        steps=(
+            "List the interfaces carrying production traffic (internet, core, DMZ).",
+            "Add them to the HA monitor list ({ha_where}).",
+        ),
+        where="ha",
+        verify="In a maintenance window, unplug a monitored link on the primary: the secondary takes over. Then " + _RESCAN,
+        caution="Do not monitor interfaces that flap or are expected to be down; each failure causes a failover.",
+    ),
+    "FRR-LOG-005": Playbook(
+        action="Send logs over an encrypted, reliable channel.",
+        risk="Logs in clear text can be read or altered on the way to the log server, weakening the audit trail.",
+        steps=(
+            "Confirm the log server accepts syslog over TLS (RFC 5425), or use FortiAnalyzer.",
+            "Switch the log destination to reliable mode with high encryption ({syslog_where}).",
+        ),
+        where="syslog",
+        verify="New events arrive at the log server over TCP/6514. Then " + _RESCAN,
+        caution="A server without TLS support stops receiving logs; change both ends together.",
+    ),
+    "FRR-SERVICE-004": Playbook(
+        action="Turn off USB auto-install of configuration and firmware.",
+        risk="Anyone with brief physical access can load their own configuration or firmware from a USB key at boot.",
+        steps=("Disable both auto-install options ({firmware_where}).",),
+        where="firmware",
+        verify=_RESCAN,
+        caution="Field-replacement procedures that rely on USB staging need another method (FortiManager, TFTP).",
+    ),
+    "FRR-AUTH-011": Playbook(
+        action="Disable password recovery.",
+        risk="Anyone at the console during boot can reset the administrator passwords and take over the firewall.",
+        steps=(
+            "Confirm a documented recovery path exists (reimage from backup or RMA).",
+            "Add 'no service password-recovery' ({admin_settings_where}).",
+        ),
+        where="admin_settings",
+        verify=_RESCAN,
+        caution="With recovery off, a lost password means reimaging; keep the enable and admin credentials in the password vault.",
+    ),
+    "FRR-AUTH-012": Playbook(
+        action="Encrypt stored secrets with AES under a master passphrase.",
+        risk="Pre-shared keys and AAA keys in a configuration backup can be recovered and used to impersonate VPN peers or the AAA server.",
+        steps=(
+            "Store a new master passphrase in the password vault.",
+            "Set it and enable AES password encryption ({admin_settings_where}).",
+            "Save the configuration so the secrets are rewritten encrypted.",
+        ),
+        where="admin_settings",
+        verify="'show running-config' shows secrets as encrypted (type 8 style). Then " + _RESCAN,
+        caution="The passphrase is needed to restore the configuration on another unit; losing it loses every stored secret.",
+    ),
+    "FRR-SERVICE-005": Playbook(
+        action="Turn DNS guard back on.",
+        risk="Without DNS guard, spoofed and repeated DNS answers pass, helping cache poisoning and amplification.",
+        steps=("Remove 'no dns-guard' ({admin_settings_where}).",),
+        where="admin_settings",
+        verify=_RESCAN,
+        caution="",
+    ),
+    "FRR-INTF-004": Playbook(
+        action="Turn off proxy ARP on the internet-facing interface.",
+        risk="The firewall answers ARP for addresses behind it on the outside segment, disclosing addressing and attracting traffic.",
+        steps=(
+            "Check that no NAT on that interface depends on proxy ARP (static NAT to an unassigned outside address does).",
+            "Add 'sysopt noproxyarp <interface>' ({interfaces_where}).",
+        ),
+        where="interfaces",
+        verify=_RESCAN,
+        caution="Static NAT that relies on proxy ARP stops answering; move those addresses to an interface subnet or add 'route-lookup'.",
+    ),
+    "FRR-MGMT-010": Playbook(
+        action="Restrict ICMP to the firewall on the internet-facing interface.",
+        risk="The firewall answers echo, timestamp and mask requests from the internet, helping attackers map the network.",
+        steps=(
+            "Permit only echo-reply, unreachable and time-exceeded (and echo from monitoring hosts if needed).",
+            "End the list with 'icmp deny any <interface>' ({admin_access_where}).",
+        ),
+        where="admin_access",
+        verify="An external ping to the interface times out; path-MTU discovery still works. Then " + _RESCAN,
+        caution="Blocking unreachable messages breaks path-MTU discovery; keep 'unreachable' permitted.",
+    ),
+    "FRR-LOG-006": Playbook(
+        action="Stamp every log message with the time and the sending firewall.",
+        risk="Events without time or origin cannot be correlated across devices during an investigation.",
+        steps=("Enable 'logging timestamp' and 'logging device-id hostname' ({syslog_where}).",),
+        where="syslog",
+        verify=_RESCAN,
+        caution="",
+    ),
+    "FRR-MGMT-011": Playbook(
+        action="Limit the management interface to the administrator and monitoring subnets.",
+        risk="The management web UI, SSH and API answer any host that can reach them, exposing the firewall's own login.",
+        steps=(
+            "List the subnets administrators, Panorama and monitoring use.",
+            "Add them as Permitted IP Addresses on the management interface ({admin_access_where}).",
+            "Commit.",
+        ),
+        where="admin_access",
+        verify="Management access works from an admin host and is refused from any other. Then " + _RESCAN,
+        caution="Leave out an administrator subnet and those administrators are locked out; keep console access ready.",
+    ),
+    "FRR-SERVICE-006": Playbook(
+        action="Schedule automatic content updates.",
+        risk="Threat, antivirus and WildFire signatures go stale, so new exploits and malware pass the security profiles.",
+        steps=(
+            "Confirm the subscriptions are licensed (Device › Licenses).",
+            "Schedule Applications and Threats, Antivirus and WildFire to download and install ({firmware_where}).",
+        ),
+        where="firmware",
+        verify="Device › Dynamic Updates shows a schedule and a recent install for each. Then " + _RESCAN,
+        caution="Use a threshold (for example 24 hours) for Applications and Threats so new App-IDs do not change rule matching unannounced.",
+    ),
+    "FRR-POLICY-028": Playbook(
+        action="Add web filtering and application control to the rules that reach the internet.",
+        risk="What users and compromised hosts reach on the internet is decided by port alone.",
+        steps=(
+            "Create (or reuse) a web filter and an application control sensor matching the acceptable-use policy.",
+            "Attach both to each listed rule ({inspection_where}).",
+        ),
+        where="inspection",
+        verify=_RESCAN,
+        caution="Start blocking categories in monitor mode for a week to catch business applications first.",
+    ),
+    "FRR-POLICY-029": Playbook(
+        action="Name the applications each rule exists for instead of 'any'.",
+        risk="Any application, including tunnelling and remote-access tools, runs over the ports these rules open.",
+        steps=(
+            "Use Policy Optimizer to see which applications each rule actually carries.",
+            "Replace 'any' with those applications and set service to application-default ({rules_where}).",
+        ),
+        where="rules",
+        verify=_RESCAN,
+        caution="Change one rule at a time and watch the traffic log for denies of business applications.",
+    ),
+    "FRR-POLICY-030": Playbook(
+        action="Set service to application-default on rules that name applications.",
+        risk="Named applications are allowed on every port, so they can be used to evade port-based controls.",
+        steps=("Change the rule's service from 'any' to 'application-default' ({rules_where}).",),
+        where="rules",
+        verify=_RESCAN,
+        caution="An application deliberately run on a non-standard port needs that port listed explicitly.",
+    ),
     "FRR-DOS-001": Playbook(
         action="Put DoS / flood protection on the internet-facing interface or zone.",
         risk="Floods and scans reach the session table unrestricted; one flood can take down every service on the device.",
@@ -1269,6 +1424,22 @@ _VULN = Playbook(
     verify="The device runs a version with no open critical advisories. Then " + _RESCAN,
     caution="Read the upgrade path and release notes; some upgrades need an intermediate version.",
 )
+
+
+#: Controls planned from the catalog's own advice rather than a playbook --
+#: written down so a new control without either is caught by
+#: tests/test_rule_registry.py instead of silently getting the generic plan.
+NO_PLAYBOOK = frozenset({
+    "FRR-ADMIN-002", "FRR-ADMIN-005", "FRR-AUTH-003", "FRR-AUTH-005", "FRR-AUTH-006",
+    "FRR-L2-001", "FRR-L2-002", "FRR-L2-003", "FRR-L2-004", "FRR-L2-005", "FRR-L2-006", "FRR-L2-007",
+    "FRR-LOG-003", "FRR-LOG-004", "FRR-MGMT-006", "FRR-MGMT-008", "FRR-NAT-002", "FRR-PARSE-001",
+    "FRR-POLICY-015", "FRR-POLICY-016", "FRR-POLICY-022", "FRR-SCOPE-001", "FRR-SERVICE-002",
+    "FRR-SERVICE-003", "FRR-SNMP-002", "FRR-SNMP-003", "FRR-VPN-001", "FRR-VPN-003",
+})
+
+
+def has_playbook(control: str) -> bool:
+    return control in _PLAYBOOKS
 
 
 def _playbook_for(control: str) -> Playbook | None:

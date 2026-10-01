@@ -4,7 +4,6 @@ import re
 
 from frr.domain.findings import ExplainedFinding
 
-
 _RULE_ID = re.compile(r"(?:^|:)(FRR-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?::|$)")
 
 

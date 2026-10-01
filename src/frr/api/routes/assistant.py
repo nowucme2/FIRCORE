@@ -5,8 +5,8 @@ from urllib import error, request
 from fastapi import APIRouter, Depends
 
 from frr.api.dependencies import require_user
-from frr.api.schemas import AssistantRequest, AssistantResponse
 from frr.api.routes.dashboard import load_review
+from frr.api.schemas import AssistantRequest, AssistantResponse
 from frr.application.ai_assistance import AiAssistanceService, ChatTurn, configured_ai_provider
 from frr.core.config import settings
 

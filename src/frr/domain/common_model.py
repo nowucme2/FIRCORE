@@ -1,4 +1,5 @@
 from enum import StrEnum
+
 from pydantic import BaseModel, Field
 
 
@@ -564,6 +565,10 @@ class HardeningSettings(BaseModel):
     aaa_accounting: list[HardeningItem] = Field(default_factory=list)
     #: Zones that pass traffic between their own members unfiltered.
     intrazone: list[HardeningItem] = Field(default_factory=list)
+    #: Vendor-specific hardening items (Tier 2), keyed by the control that
+    #: reports them: ``{"FRR-VPN-004": [...]}``. A control whose key is absent
+    #: was not assessed for this vendor; an empty list means it was and passed.
+    vendor_items: dict[str, list[HardeningItem]] = Field(default_factory=dict)
 
 
 class CommonFirewallModel(BaseModel):

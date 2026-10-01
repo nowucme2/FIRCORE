@@ -1,12 +1,12 @@
 import ipaddress
 import re
 
+from frr.application.platform_defaults import evaluate_platform_defaults
 from frr.domain.common_model import (
     CommonFirewallModel,
     FirewallVendor,
     ParsedFirewallInventory,
 )
-from frr.application.platform_defaults import evaluate_platform_defaults
 from frr.infrastructure.parsers.cisco_asa.parser import CiscoAsaParser
 
 

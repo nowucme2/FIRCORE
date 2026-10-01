@@ -1,11 +1,11 @@
 from pydantic import BaseModel, EmailStr
 
+from frr.application.ai_assistance import AiCitation
 from frr.application.knowledge_intelligence import (
     ApprovalMode,
     KnowledgeSourceType,
     UpdateStatus,
 )
-from frr.application.ai_assistance import AiCitation
 from frr.domain.findings import ReviewResult
 
 

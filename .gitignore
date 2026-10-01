@@ -49,8 +49,6 @@ output/
 .DS_Store
 Thumbs.db
 
-# Private, never committed: the owner's /flow explainer, demo script and design notes.
-blacklist/
 
 # Automatic catalog snapshots written on every KB update
 knowledge_base/vulnerability_marketplace/catalog_backups/

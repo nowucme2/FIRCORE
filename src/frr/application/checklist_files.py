@@ -1,8 +1,8 @@
 import csv
 import io
 import re
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import PurePath
 
 

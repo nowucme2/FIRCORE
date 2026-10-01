@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
@@ -53,7 +53,7 @@ def _parse(stamp: str | None) -> datetime | None:
 def _row(record: ScanRecord, names: dict[str, str], viewer: dict) -> dict:
     email = (viewer.get("sub") or "").lower()
     started = _parse(record.started_at)
-    elapsed = (datetime.now(timezone.utc) - started).total_seconds() if started and record.status == "running" else None
+    elapsed = (datetime.now(UTC) - started).total_seconds() if started and record.status == "running" else None
     return {
         "id": record.id,
         "review_id": record.review_id,
@@ -100,7 +100,7 @@ def _latest_per_device(records: list[ScanRecord]) -> list[ScanRecord]:
 
 
 def _daily(records: list[ScanRecord]) -> list[dict]:
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     days = [today - timedelta(days=offset) for offset in range(_DAYS - 1, -1, -1)]
     counts: dict = defaultdict(lambda: {"completed": 0, "failed": 0})
     for record in records:
@@ -113,7 +113,7 @@ def _daily(records: list[ScanRecord]) -> list[dict]:
 
 
 def _window_counts(records: list[ScanRecord]) -> dict:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     started = [(_parse(r.started_at), r) for r in records]
     return {
         "total": len(records),
@@ -178,7 +178,7 @@ def dashboard(user: dict = Depends(require_user)) -> dict:
     names = {a.email: a.name or a.email for a in accounts}
     records = ScanRegistry().list()
     clients = ClientDirectory(users=users)
-    base = {"role": role, "generated_at": datetime.now(timezone.utc).isoformat()}
+    base = {"role": role, "generated_at": datetime.now(UTC).isoformat()}
 
     if role == "admin":
         activity = ActivityTracker().snapshot()

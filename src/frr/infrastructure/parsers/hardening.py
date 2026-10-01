@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from frr.domain.common_model import (
+    FTD_OS_NAME,
     CommonFirewallModel,
     FirewallVendor,
     HardeningItem,
@@ -113,7 +114,7 @@ class _Block:
     name: str
     start: int
     settings: dict[str, tuple[str, int]] = field(default_factory=dict)
-    children: dict[str, list["_Block"]] = field(default_factory=dict)
+    children: dict[str, list[_Block]] = field(default_factory=dict)
     header_lines: dict[str, int] = field(default_factory=dict)
 
 
@@ -302,7 +303,130 @@ def _read_fortios(config_text: str, contexts: list[CommonFirewallModel]) -> Hard
                             lines,
                         )
                     )
+    _fortios_vendor_items(lines, contexts, settings)
     return settings
+
+
+#: Weak floors for `ssl-min-proto-ver` (SSL-VPN).
+_FORTIOS_WEAK_SSLVPN = {"tls1-0", "tls1-1", "sslv3"}
+#: FortiGate-VM: no USB port, so USB auto-install does not apply.
+_FORTIOS_VM = re.compile(r"FGVM|FortiGate-VM|FGT-?VM|FOSVM", re.IGNORECASE)
+
+
+def _fortios_vendor_items(lines: list[str], contexts: list[CommonFirewallModel], settings: HardeningSettings) -> None:
+    """Tier 2 FortiGate items: SSL-VPN TLS floor, HA monitoring, log transport, USB auto-install."""
+    items = settings.vendor_items
+
+    # FRR-VPN-004: SSL-VPN in use (a listening interface, not disabled) that accepts TLS < 1.2.
+    items["FRR-VPN-004"] = []
+    for section in _fortios_sections(lines, "vpn ssl settings"):
+        if section.settings.get("status", ("enable", 0))[0].lower() == "disable":
+            continue
+        listening = _unquote_all(section.settings.get("source-interface", ("", 0))[0])
+        if not listening:
+            continue
+        floor, number = section.settings.get("ssl-min-proto-ver", ("", 0))
+        if floor.lower() in _FORTIOS_WEAK_SSLVPN:
+            items["FRR-VPN-004"].append(
+                _item(
+                    "SSL-VPN",
+                    f"SSL-VPN listens on {', '.join(listening)} and accepts '{floor}' "
+                    "(below TLS 1.2), so remote-access sessions can be negotiated with deprecated protocols.",
+                    number,
+                    lines,
+                )
+            )
+
+    # FRR-RESILIENCE-002: an HA cluster that monitors no interface.
+    items["FRR-RESILIENCE-002"] = []
+    for section in _fortios_sections(lines, "system ha"):
+        mode = section.settings.get("mode", ("standalone", 0))[0].lower()
+        if mode not in {"a-p", "a-a"}:
+            continue
+        if not _unquote_all(section.settings.get("monitor", ("", 0))[0]):
+            items["FRR-RESILIENCE-002"].append(
+                _item(
+                    "HA monitor",
+                    f"The HA cluster runs '{mode}' with no 'set monitor' interfaces, so losing a data "
+                    "link on the primary does not trigger failover: traffic stops while the cluster stays healthy.",
+                    section.settings.get("mode", ("", section.start))[1] or section.start,
+                    lines,
+                )
+            )
+
+    # FRR-LOG-005: logs leave the device unencrypted.
+    items["FRR-LOG-005"] = []
+    for header in ("log syslogd setting", "log syslogd2 setting", "log syslogd3 setting", "log syslogd4 setting"):
+        for section in _fortios_sections(lines, header):
+            if section.settings.get("status", ("disable", 0))[0].lower() != "enable":
+                continue
+            server = section.settings.get("server", ("", 0))[0].strip('"')
+            if not server:
+                continue
+            mode = section.settings.get("mode", ("udp", 0))[0].lower()
+            cipher = section.settings.get("enc-algorithm", ("disable", 0))[0].lower()
+            if mode == "reliable" and cipher in {"high", "high-medium"}:
+                continue
+            transport = "over UDP" if mode == "udp" else f"in '{mode}' mode"
+            items["FRR-LOG-005"].append(
+                _item(
+                    f"syslog {server}",
+                    f"Logs are sent to {server} {transport} without TLS (enc-algorithm {cipher}), so they "
+                    "can be read or altered on the way to the log server.",
+                    section.settings.get("server", ("", section.start))[1] or section.start,
+                    lines,
+                )
+            )
+    for section in _fortios_sections(lines, "log fortianalyzer setting"):
+        if section.settings.get("status", ("disable", 0))[0].lower() != "enable":
+            continue
+        cipher, number = section.settings.get("enc-algorithm", ("high", 0))
+        if cipher.lower() in {"low", "disable"}:
+            items["FRR-LOG-005"].append(
+                _item(
+                    "FortiAnalyzer",
+                    f"Logs to FortiAnalyzer use 'enc-algorithm {cipher}', so the log channel is weakly "
+                    "encrypted or not encrypted.",
+                    number,
+                    lines,
+                )
+            )
+
+    # FRR-SERVICE-004: USB auto-install (default on). Not on a VM, which has no USB port.
+    header = lines[0] if lines else ""
+    if any(_FORTIOS_VM.search(text or "") for text in [header, *(c.device_type for c in contexts)]):
+        return
+    items["FRR-SERVICE-004"] = []
+    sections = _fortios_sections(lines, "system auto-install")
+    if not sections:
+        if _fortios_sections(lines, "system global"):
+            items["FRR-SERVICE-004"].append(
+                _item(
+                    "USB auto-install",
+                    "The export has no 'config system auto-install'. FortiOS enables USB auto-install of "
+                    "configuration and firmware by default, so anyone with physical access can load their own "
+                    "configuration or image from a USB key at boot.",
+                    None,
+                    lines,
+                )
+            )
+        return
+    for section in sections:
+        enabled = [
+            (key, section.settings.get(key, ("enable", section.start))[1] or section.start)
+            for key in ("auto-install-config", "auto-install-image")
+            if section.settings.get(key, ("enable", 0))[0].lower() != "disable"
+        ]
+        if enabled:
+            items["FRR-SERVICE-004"].append(
+                _item(
+                    "USB auto-install",
+                    f"{' and '.join(key for key, _ in enabled)} enabled: a USB key inserted at boot can "
+                    "replace the configuration or firmware without logging in.",
+                    enabled[0][1],
+                    lines,
+                )
+            )
 
 
 # --------------------------------------------------------------------------- #
@@ -471,7 +595,110 @@ def _read_asa(config_text: str, contexts: list[CommonFirewallModel]) -> Hardenin
                     lines,
                 )
             )
+    if not any(context.os_name == FTD_OS_NAME for context in contexts):
+        _asa_vendor_items(lines, lowered, internet, nameifs, settings)
     return settings
+
+
+def _asa_vendor_items(
+    lines: list[str],
+    lowered: list[str],
+    internet: list[str],
+    nameifs: dict[str, tuple[int | None, int]],
+    settings: HardeningSettings,
+) -> None:
+    """Tier 2 ASA items. Not read for Firepower: FMC sets these platform-wide, outside the export."""
+    items = settings.vendor_items
+    present = set(lowered)
+
+    items["FRR-AUTH-011"] = []
+    if "no service password-recovery" not in present:
+        items["FRR-AUTH-011"].append(
+            _item(
+                "password recovery",
+                "'no service password-recovery' is not configured, so anyone at the console during boot "
+                "can reset the passwords and read the configuration.",
+                None,
+                lines,
+            )
+        )
+
+    items["FRR-AUTH-012"] = []
+    if "password encryption aes" not in present:
+        items["FRR-AUTH-012"].append(
+            _item(
+                "master passphrase",
+                "'password encryption aes' is not configured, so stored secrets (VPN pre-shared keys, "
+                "AAA server keys) are kept with reversible type-7-style obfuscation instead of AES.",
+                None,
+                lines,
+            )
+        )
+
+    items["FRR-SERVICE-005"] = []
+    for number, text in enumerate(lowered, start=1):
+        if text == "no dns-guard":
+            items["FRR-SERVICE-005"].append(
+                _item(
+                    "DNS guard",
+                    "'no dns-guard' turns off DNS response checking, so unsolicited or repeated DNS "
+                    "responses are passed (DNS cache poisoning and amplification).",
+                    number,
+                    lines,
+                )
+            )
+
+    noproxyarp = {match.group(1) for text in lowered if (match := re.match(r"^sysopt noproxyarp\s+(\S+)", text))}
+    items["FRR-INTF-004"] = [
+        _item(
+            name,
+            f"Internet-facing interface '{name}' answers proxy ARP (no 'sysopt noproxyarp {name}'), so the "
+            "firewall replies for addresses behind it on the outside segment.",
+            nameifs[name][1],
+            lines,
+        )
+        for name in internet
+        if name not in noproxyarp
+    ]
+
+    items["FRR-MGMT-010"] = []
+    for name in internet:
+        statements = [
+            (number, text)
+            for number, text in enumerate(lowered, start=1)
+            if text.startswith("icmp ") and text.split()[-1] == name
+        ]
+        if any(re.match(rf"^icmp deny any(\s+\S+)?\s+{re.escape(name)}$", text) for _, text in statements):
+            continue
+        permit = next((number for number, text in statements if text.startswith("icmp permit any")), None)
+        detail = (
+            f"'icmp permit any' on internet-facing interface '{name}' with no closing 'icmp deny any {name}'"
+            if permit
+            else f"No 'icmp' statement restricts internet-facing interface '{name}'"
+        )
+        items["FRR-MGMT-010"].append(
+            _item(
+                name,
+                f"{detail}: the firewall itself answers ICMP from the internet (echo, mask and timestamp "
+                "requests), which helps reconnaissance.",
+                permit or nameifs[name][1],
+                lines,
+            )
+        )
+
+    items["FRR-LOG-006"] = []
+    logging_on = next((n for n, t in enumerate(lowered, start=1) if t == "logging enable"), None)
+    if logging_on:
+        if "logging timestamp" not in present:
+            items["FRR-LOG-006"].append(
+                _item("timestamp", "'logging timestamp' is not set, so syslog messages carry no time of event.",
+                      logging_on, lines)
+            )
+        if not any(text.startswith("logging device-id ") for text in lowered):
+            items["FRR-LOG-006"].append(
+                _item("device-id", "'logging device-id' is not set, so a log server receiving from several "
+                      "firewalls cannot tell which one sent a message.", logging_on, lines)
+            )
 
 
 # --------------------------------------------------------------------------- #
@@ -547,7 +774,56 @@ def _read_panos(config_text: str, contexts: list[CommonFirewallModel]) -> Harden
                     lines,
                 )
             )
+    _panos_vendor_items(lines, config_text, settings)
     return settings
+
+
+def _panos_vendor_items(lines: list[str], config_text: str, settings: HardeningSettings) -> None:
+    """Tier 2 PAN-OS items: management permitted IPs, content-update schedules.
+
+    A Panorama-managed firewall may receive both from a template, which the
+    local export does not show, so they are not asserted there.
+    """
+    if "<panorama>" in config_text and "<permitted-ip>" not in config_text:
+        return
+    items = settings.vendor_items
+    system_line = next(
+        (number for number, raw in enumerate(lines, start=1) if raw.strip() == "<deviceconfig>"), None
+    )
+    if system_line is None:
+        return
+    items["FRR-MGMT-011"] = []
+    if "<permitted-ip>" not in config_text:
+        items["FRR-MGMT-011"].append(
+            _item(
+                "permitted-ip",
+                "The management interface has no permitted IP list (deviceconfig > system > permitted-ip), "
+                "so the web UI, SSH and API answer any address that can reach it.",
+                system_line,
+                lines,
+            )
+        )
+    items["FRR-SERVICE-006"] = []
+    schedule = re.search(r"<update-schedule>(.*?)</update-schedule>", config_text, re.DOTALL)
+    body = schedule.group(1) if schedule else ""
+    missing = [
+        label
+        for tag, label in (("threats", "threat (applications and threats)"), ("anti-virus", "antivirus"), ("wildfire", "WildFire"))
+        if not re.search(rf"<{tag}>\s*<recurring>", body)
+    ]
+    if missing:
+        number = next(
+            (n for n, raw in enumerate(lines, start=1) if raw.strip() == "<update-schedule>"), system_line
+        )
+        items["FRR-SERVICE-006"].append(
+            _item(
+                "content updates",
+                f"No recurring update schedule for {', '.join(missing)} content, so signatures go stale "
+                "unless someone installs them by hand.",
+                number,
+                lines,
+            )
+        )
 
 
 _READERS = {

@@ -1,6 +1,5 @@
 import re
 import xml.etree.ElementTree as ET
-
 from bisect import bisect_right
 
 from frr.application.ai_engine import AiExplanationEngine
@@ -8,27 +7,39 @@ from frr.application.analysis_coverage import AnalysisCoverageBuilder
 from frr.application.benchmark_catalog import BenchmarkCatalog
 from frr.application.compliance_engine import ComplianceEngine
 from frr.application.coverage_matrix import CoverageMatrixBuilder
-from frr.application.entities import context_word, device_kind
-from frr.application.remediation import RemediationPlanner
-from frr.application.topology import TopologyBuilder
-from frr.application.rule_positions import apply_positions, assign_positions, current_vendor, inactive_policy_ids
 from frr.application.custom_checklist import CustomChecklistEngine
+from frr.application.entities import context_word, device_kind
 from frr.application.flow_assessment import FlowAssessmentBuilder
-from frr.application.observation import ObservationBuilder
-from frr.application.risk_assessment import RiskAssessmentBuilder
+from frr.application.manual_validation import ManualValidationTaskBuilder
 from frr.application.object_expansion import ObjectExpansionEngine
+from frr.application.observation import ObservationBuilder
 from frr.application.policy_conflict_engine import PolicyConflictEngine
+from frr.application.proof_excerpt import ExcerptBuilder, attach_excerpts
 from frr.application.reachability_engine import ReachabilityEngine
 from frr.application.relationship_engine import RelationshipEngine
+from frr.application.remediation import RemediationPlanner
 from frr.application.review_engine import ReviewEngine
+from frr.application.risk_assessment import RiskAssessmentBuilder
+from frr.application.rule_positions import (
+    apply_positions,
+    assign_positions,
+    current_vendor,
+    inactive_policy_ids,
+)
+from frr.application.topology import TopologyBuilder
 from frr.application.vulnerability_engine import VulnerabilityEngine, locate_software_version
-from frr.infrastructure.parsers.sonicwall.exp_config import looks_like_exp
-from frr.application.manual_validation import ManualValidationTaskBuilder
-from frr.application.proof_excerpt import ExcerptBuilder, attach_excerpts
 from frr.domain.common_model import CommonFirewallModel
-from frr.domain.findings import Evidence, ExplainedFinding, Finding, KnowledgeVersions, RelationshipSummary, ReviewResult
+from frr.domain.findings import (
+    Evidence,
+    ExplainedFinding,
+    Finding,
+    KnowledgeVersions,
+    RelationshipSummary,
+    ReviewResult,
+)
 from frr.domain.severity import severity_rank
 from frr.infrastructure.parsers.registry import ParserRegistry
+from frr.infrastructure.parsers.sonicwall.exp_config import looks_like_exp
 
 
 class RawConfigIndex:
@@ -957,7 +968,7 @@ class ReviewService:
             (context for context in contexts if not context.is_virtual),
             contexts[0] if contexts else None,
         )
-        for context, raw_context in zip(contexts, raw):
+        for context, raw_context in zip(contexts, raw, strict=False):
             produced = [
                 self._with_context(finding, context)
                 for finding in self.review_engine.analyze(context, raw_context, device_scope=context is owner)

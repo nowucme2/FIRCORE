@@ -3,7 +3,7 @@
 Every finding on this tool used to carry the severity of its control and
 nothing else, so an `rsh` rule between two internal subnets and an HTTP rule
 heading for the internet were both published as High and listed in an
-arbitrary order. On the CBE FortiGate that produced 231 High findings from
+arbitrary order. On one real FortiGate that produced 231 High findings from
 four distinct controls, which tells a client how much work there is but not
 what to do first.
 
@@ -25,12 +25,11 @@ Signals, strongest first:
 from __future__ import annotations
 
 import ipaddress
-from functools import lru_cache
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from frr.application.flow_semantics import address_shape, flatten_address_values, is_negated
 from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
-
 
 #: Rule sides that place no limit on who or what is matched.
 _ANY_TOKENS = {"any", "all", "0.0.0.0/0", "0.0.0.0 0.0.0.0", "::/0", ""}
@@ -161,7 +160,7 @@ class ExposureEngine:
         level: str
         reasons: tuple[str, ...]
 
-    def _side(self, values: list[str], zones: list[str], context: ContextExposure) -> "ExposureEngine._Side":
+    def _side(self, values: list[str], zones: list[str], context: ContextExposure) -> ExposureEngine._Side:
         reasons: list[str] = []
         for zone in zones:
             if context.zone_is_internet(zone):

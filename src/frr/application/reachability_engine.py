@@ -1,12 +1,18 @@
 import ipaddress
 from functools import lru_cache
 
-from frr.application.rule_positions import inactive_policy_ids
 from frr.application.object_expansion import ObjectExpansionEngine
 from frr.application.rule_catalog import RuleCatalog
-from frr.domain.common_model import CommonFirewallModel, Interface, NatPolicy, Route
-from frr.domain.findings import Evidence, Finding, ReachabilityEvidence, ReachabilityPath, ReachabilitySummary
+from frr.application.rule_positions import inactive_policy_ids
 from frr.application.text import plural
+from frr.domain.common_model import CommonFirewallModel, Interface, NatPolicy, Route
+from frr.domain.findings import (
+    Evidence,
+    Finding,
+    ReachabilityEvidence,
+    ReachabilityPath,
+    ReachabilitySummary,
+)
 
 
 @lru_cache(maxsize=100_000)

@@ -1,7 +1,8 @@
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from io import BytesIO
+from pathlib import Path
 
 from docx import Document
 from docx.enum.section import WD_SECTION_START
@@ -12,7 +13,13 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Mm, Pt, RGBColor
 from jinja2 import Template
 
+from frr.application import report_outline as outline
+from frr.application.flow_semantics import flatten_address_values
+from frr.application.observation import observation_for
+from frr.application.proof_image import render_excerpt
+from frr.application.remediation_commands import commands_for
 from frr.application.rule_positions import rule_ref
+from frr.domain.findings import Evidence, ExplainedFinding, ReviewResult
 
 
 def side_ref(side) -> str:
@@ -24,11 +31,6 @@ def side_ref(side) -> str:
         text += f", {rule_ref(None, side.sequence)}"
     return text
 
-from frr.application.flow_semantics import flatten_address_values
-from frr.application.observation import observation_for
-from frr.application.remediation_commands import commands_for
-from frr.application.proof_image import render_excerpt
-from frr.domain.findings import Evidence, ExplainedFinding, ReviewResult
 
 
 # ``jinja2.Template`` does not escape by default.  Report values come straight
@@ -48,684 +50,10 @@ def _plural(count: int, noun: str, plural: str | None = None) -> str:
     return f"{count} {plural or noun + 's'}"
 
 
+#: The HTML (and PDF) report. The DOCX report is built from the same
+#: ``_report_data`` and the same outline (``report_outline.py``).
 HTML_TEMPLATE = Template(
-    """
-<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>FICORE — Firewall Configuration Review Engine Report</title>
-  <style>
-    /* Print the colours the report was designed with.  Browsers drop background
-       graphics by default, which turned the cover (white text on navy) and all
-       66 severity badges (white text on a colour) into white-on-white.  The
-       print block below then makes the report legible on a mono printer, where
-       the colour carries no information at all. */
-    body { font-family: Arial, Helvetica, sans-serif; margin: 0; color: #202124; background: #f5f7fb;
-           -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .page { max-width: 1120px; margin: 0 auto; padding: 36px; background: #ffffff; }
-    .cover { background: #17233c; color: #ffffff; padding: 34px; margin: -36px -36px 28px; }
-    .cover h1 { color: #ffffff; margin: 0 0 12px; }
-    .cover p { margin: 6px 0; color: #dbe7ff; }
-    h1, h2, h3 { color: #17233c; }
-    h2 { margin-top: 30px; border-bottom: 2px solid #d5d9e2; padding-bottom: 8px; }
-    h3 { margin-top: 22px; }
-    .summary-grid { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
-    .summary-card { box-sizing: border-box; flex: 1 1 165px; min-width: 150px; border: 1px solid #d5d9e2; padding: 12px; background: #f8fafc; }
-    .summary-card span { display: block; color: #5f6b7a; font-size: 12px; text-transform: uppercase; }
-    .summary-card strong { display: block; margin-top: 6px; font-size: 18px; }
-    .notice { border-left: 4px solid #1d5fd1; background: #f3f7ff; padding: 14px; }
-    .finding { border: 1px solid #d5d9e2; border-left: 5px solid #1d5fd1; padding: 16px; margin: 16px 0; background: #ffffff; page-break-inside: avoid; }
-    .severity, .status { display: inline-block; font-weight: bold; text-transform: uppercase; background: #eef4ff; color: #17233c; padding: 4px 8px; }
-    .pass { color: #137333; font-weight: bold; text-transform: uppercase; }
-    .fail { color: #b3261e; font-weight: bold; text-transform: uppercase; }
-    .investigate, .manual { color: #9a6700; font-weight: bold; text-transform: uppercase; }
-    .informational { color: #5f6b7a; font-weight: bold; text-transform: uppercase; }
-    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
-    td, th { border: 1px solid #d5d9e2; padding: 8px; text-align: left; vertical-align: top; }
-    th { background: #eef2f7; color: #435061; font-size: 12px; text-transform: uppercase; }
-    code { background: #f1f5f9; padding: 2px 4px; }
-    .contents a { color: #1d5fd1; text-decoration: none; }
-    .toc a { color: #1d5fd1; text-decoration: none; font-weight: bold; }
-    .toc td:first-child { width: 34px; color: #5f6b7a; }
-    td.count, th.count { text-align: right; width: 74px; font-variant-numeric: tabular-nums; }
-    .findings-index td.count { text-align: right; font-variant-numeric: tabular-nums; width: 74px; }
-    .findings-index a { color: #1d5fd1; text-decoration: none; font-weight: bold; }
-    /* Severity is carried by the word inside the badge, never by colour alone:
-       #9a6700 (medium) and #5f6b7a (info) converted to the identical grey, so a
-       mono print could not tell them apart.  The four actionable severities are
-       dark badges and the two advisory ones are light, which survives greyscale
-       and also reads for a colour-blind reader. */
-    .sev-badge { display: inline-block; min-width: 66px; text-align: center; padding: 3px 8px;
-      border-radius: 3px; font-size: 11px; font-weight: bold; text-transform: uppercase;
-      color: #ffffff; border: 1px solid transparent; }
-    .sev-critical { background: #6d0f1a; }
-    .sev-high { background: #b3261e; }
-    .sev-medium { background: #9a6700; }
-    .sev-low { background: #e8eee4; color: #2f4526; border-color: #9db292; }
-    .sev-info { background: #eceff2; color: #3c4756; border-color: #b6c0cc; border-style: dashed; }
-    .control { border: 1px solid #d5d9e2; border-left: 5px solid #1d5fd1; margin: 14px 0; background: #ffffff; page-break-inside: avoid; }
-    /* The browser's own disclosure marker is used: a CSS-escaped triangle
-       rendered as a missing glyph in the report font. */
-    .control > summary { cursor: pointer; padding: 12px 16px;
-      background: #f8fafc; border-bottom: 1px solid #d5d9e2; }
-    .control > summary:hover { background: #eef2f7; }
-    .control-title { font-weight: bold; color: #17233c; }
-    .control-meta { display: block; margin-top: 4px; color: #5f6b7a; font-size: 12px; }
-    .control-body { padding: 4px 16px 16px; }
-    .instance-table { font-size: 13px; }
-    /* Rule A shadows rule B: blue is matched first, amber is never matched. */
-    .relation-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 12px; }
-    .relation-table th, .relation-table td { padding: 3px 6px; border-bottom: 1px solid #dde3ea; text-align: left; vertical-align: top; }
-    .relation-table .rule-a { border-left: 3px solid #2f6ee8; }
-    .relation-table .rule-b { border-left: 3px solid #d98a1c; color: #5a4a36; }
-    .relation-table thead .rule-a { color: #2f6ee8; }
-    .relation-table thead .rule-b { color: #b36b00; }
-    .relation-verdict { margin-top: 6px; padding: 6px 8px; border-left: 3px solid #2f6ee8; background: #eef4ff; }
-    .relation-verdict.serious { border-left-color: #c62828; background: #fdecea; }
-    .observation { margin: 4px 0 8px; }
-    .observation > summary { cursor: pointer; color: #24478f; }
-    .observation-table th { width: 34%; text-align: left; font-weight: 600; color: #3c4756;
-                            background: #f7f9fc; white-space: nowrap; }
-    .observation-table td, .observation-table th { padding: 4px 8px; font-size: 12px; }
-    .config-block { background: #f4f6f9; border: 1px solid #dde3ea; border-radius: 4px; padding: 10px 12px;
-                    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
-                    white-space: pre-wrap; overflow-x: auto; margin: 8px 0; }
-    .instance-table code { font-size: 12px; }
-    /* Proof of concept: the export as it sits in the file, line numbers down
-       the side and the finding's line marked -- a screenshot of the config. */
-    .poc { margin: 10px 0 16px; border: 1px solid #c9d3e0; border-radius: 6px; overflow: hidden;
-           page-break-inside: avoid; break-inside: avoid; }
-    .poc figcaption { background: #eef2f7; border-bottom: 1px solid #c9d3e0; padding: 6px 10px;
-                      font-size: 12px; color: #334155; }
-    .poc figcaption .poc-detail { display: block; color: #5f6b7a; margin-top: 2px; }
-    .poc-code { background: #fbfcfe; overflow-x: auto; }
-    .poc-code table { border: 0; margin: 0; width: 100%; border-collapse: collapse; }
-    .poc-code td { border: 0; padding: 0 10px; font-family: ui-monospace, SFMono-Regular, Menlo, "DejaVu Sans Mono", monospace;
-                   font-size: 11.5px; line-height: 1.55; white-space: pre; vertical-align: top; }
-    .poc-code td.ln { width: 1%; text-align: right; color: #8a96a8; background: #f1f4f8; border-right: 1px solid #dde3ea;
-                      user-select: none; }
-    .poc-code tr.poc-header td.tx { color: #1e3a8a; }
-    .poc-code tr.poc-gap td { color: #8a96a8; }
-    .poc-code tr.poc-proof td { background: #fff4cc; font-weight: 700; }
-    .poc-code tr.poc-proof td.ln { background: #fde68a; color: #7c2d12; box-shadow: inset 3px 0 0 #dc2626; }
-    .poc-code .poc-mark { color: #b91c1c; font-weight: 700; font-family: Arial, sans-serif; font-size: 11px; }
-    .bulk-toggle { display: flex; gap: 8px; margin: 10px 0; }
-    .bulk-toggle button { font: inherit; font-size: 12px; padding: 5px 12px; border: 1px solid #c9d3e0; border-radius: 4px;
-                          background: #f7f9fc; color: #1e3a8a; cursor: pointer; }
-    .bulk-toggle button:hover { background: #eef2f7; }
-    @media print { .bulk-toggle { display: none; } }
-    .proof-tag { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 10px; background: #eef2f7;
-                 color: #475569; font-size: 11px; }
-    .poc-note { font-size: 12px; color: #5f6b7a; margin: -6px 0 12px; }
-    @media print {
-      .poc-code td.tx { white-space: pre-wrap; word-break: break-all; }
-      .poc-code td.ln { white-space: nowrap; width: 3.2em; }
-      /* The rule snapshot restates what the evidence text and the proof of
-         concept already show; on paper it tripled every row. It stays one
-         click away in the HTML. */
-      details.observation { display: none; }
-    }
-    @media print {
-      /* Everything must be visible in the PDF, whatever the reader collapsed. */
-      .control { page-break-inside: auto; }
-      .control > .control-body { display: block !important; }
-      .control > summary { list-style: none; }
-      /* A long table must not lose its header on the second page. */
-      thead { display: table-header-group; }
-      tr, td, th { page-break-inside: avoid; }
-      h2, h3 { page-break-after: avoid; }
-      /* Legible if the reader prints in black and white, or with background
-         graphics switched off: the cover keeps its text and every badge keeps
-         its word. */
-      .cover { background: #ffffff !important; color: #17233c !important;
-               border: 2px solid #17233c; margin: 0 0 20px; padding: 20px; }
-      .cover h1, .cover p { color: #17233c !important; }
-      .page { padding: 0; }
-      a { color: #17233c; text-decoration: none; }
-    }
-    @page { size: A4; margin: 16mm 14mm; }
-    .small { color: #5f6b7a; font-size: 13px; }
-    .summary-text { line-height: 1.55; max-width: 980px; }
-    /* Six cards, five 12px gaps: a 17% basis overflows the print column and
-       drops "Overall risk" onto a row of its own. */
-    @media print { .summary-grid { gap: 8px; } .summary-card { flex: 1 1 14%; min-width: 0; padding: 8px; } }
-    .framework-filter { margin: 12px 0 18px; }
-  .framework-filter label { font-weight: 700; margin-right: 8px; }
-  .framework-filter select { padding: 6px 10px; font: inherit; border: 1px solid #c9d3e0; border-radius: 4px; }
-  @media print { .framework-filter { display: none; } }
-</style>
-</head>
-<body>
-{% macro finding_details(group) -%}
-  <details class="control" id="{{ group.anchor }}"{% if not group.collapse %} open{% endif %}>
-    <summary>
-      <span class="sev-badge sev-{{ group.severity }}">{{ group.severity }}</span>
-      <span class="control-title">{{ group.title }}</span>
-      <span class="control-meta">
-        {{ group.rule_id }} &middot;
-        {{ group.band_label }} &middot;
-        {{ group.count }} instance{% if group.count != 1 %}s{% endif %} across
-        {{ group.target_count }} target{% if group.target_count != 1 %}s{% endif %} &middot;
-        {{ group.status | replace("_", " ") | title }}{% if group.state %} &middot; <strong>{{ group.state | replace("_", " ") | title }}</strong>{% endif %}
-      </span>
-    </summary>
-    <div class="control-body">
-      <p>{{ group.description }}</p>
-      {% if group.pocs %}
-      <h4>Proof of concept</h4>
-      {% for poc in group.pocs %}
-      <figure class="poc">
-        <figcaption><strong>Figure {{ poc.figure }}</strong> &mdash; {{ poc.target }} configuration export{% if poc.first %}, lines {{ poc.first }}&ndash;{{ poc.last }}{% endif %}{% if poc.line %} &middot; finding on line {{ poc.line }}{% endif %}
-          {% if poc.detail %}<span class="poc-detail">{{ poc.detail }}</span>{% endif %}</figcaption>
-        <div class="poc-code"><table>
-          {% if poc.lines %}{% for row in poc.lines %}<tr class="poc-{{ row.role }}"><td class="ln">{% if row.number %}{{ row.number }}{% else %}&#8943;{% endif %}</td><td class="tx">{% if row.role != "gap" %}{{ row.text }}{% endif %}{% if row.role == "proof" %}   <span class="poc-mark">&#9664; finding</span>{% endif %}</td></tr>
-          {% endfor %}{% else %}<tr class="poc-proof"><td class="ln">{{ poc.line or "&mdash;" | safe }}</td><td class="tx">{{ poc.snippet }}   <span class="poc-mark">&#9664; finding</span></td></tr>{% endif %}
-        </table></div>
-      </figure>
-      {% if not poc.lines and poc.context %}<p class="poc-note">Read from {{ poc.context }}.</p>{% endif %}
-      {% endfor %}
-      {% if group.count > group.pocs | length %}<p class="poc-note">{{ group.pocs | length }} of {{ group.count }} instances shown, the most exposed first. Every instance's own line is quoted in <em>Affected targets and evidence</em> below.</p>{% endif %}
-      {% endif %}
-      {% if group.impact %}<h4>Impact</h4>
-      <p>{{ group.impact }}</p>{% endif %}
-      {% if group.recommendation %}<h4>Recommendation</h4>
-      <p>{{ group.recommendation }}</p>{% endif %}
-      {% for flow in group.flow_notes %}<p class="small"><strong>Network-flow test case {{ flow.id }}</strong>{% if flow.nipper_issue %} (Nipper: {{ flow.nipper_issue }}){% endif %}
-         is the same condition and matched {{ flow.matched }} rule{% if flow.matched != 1 %}s{% endif %}{% if flow.matched != group.count %}; its definition differs slightly, so the counts need not agree{% endif %}.</p>{% endfor %}
-      {% if caller is defined %}{{ caller() }}{% endif %}
-      {% if group.remediation_commands %}
-      <h4>How the change is made on this platform</h4>
-      <p class="small">{{ group.remediation_commands[0] }}</p>
-      <pre class="config-block">{% for line in group.remediation_commands[1] %}{{ line }}
-{% endfor %}</pre>
-      {% endif %}
-
-      {% if group.instances %}
-      <h4>Affected targets and evidence</h4>
-      <table class="instance-table">
-        <thead><tr><th>#</th><th>Target</th><th>Location</th><th>Evidence</th></tr></thead>
-        <tbody>
-          {% for instance in group.instances %}
-          <tr>
-            <td>{{ loop.index }}</td>
-            <td>{{ instance.target }}{% if instance.detail %}<br><span class="small">{{ instance.detail }}</span>{% endif %}</td>
-            <td>{{ instance.location }}</td>
-            <td>
-              {% if instance.observation %}
-              <details class="observation"><summary class="small">What was analysed &mdash; {{ instance.observation.subject }}</summary>
-                <table class="instance-table observation-table">
-                  <tbody>{% for label, value in instance.observation.rows %}<tr><th>{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</tbody>
-                </table>
-              </details>
-              {% endif %}
-              {% for item in instance.evidence %}
-                {{ item.detail }}
-                {% if item.raw_snippet %}<br><strong>{% if item.proof_status == "insertion_point" %}Add it here{% else %}Config proof{% endif %}{% if item.raw_line_number %}, line {{ item.raw_line_number }}{% endif %}:</strong>
-                  <code>{{ item.raw_snippet }}</code>{% if item.raw_context %}<br><span class="small">declared under <code>{{ item.raw_context }}</code></span>{% endif %}
-                {% elif item.proof_status == "absent_from_export" %}<br><span class="proof-tag">Not configured in the export</span>
-                {% elif item.proof_status == "derived" %}<br><span class="proof-tag">Computed across several statements</span>
-                {% endif %}
-                {% if not loop.last %}<br>{% endif %}
-              {% endfor %}
-              {% if instance.rule_advice %}<div class="relation-verdict"><strong>What to do for this rule:</strong> {{ instance.rule_advice }}</div>{% endif %}
-              {% if instance.relation %}{% set rel = instance.relation %}
-              <table class="relation-table">
-                <thead><tr><th></th>
-                  <th class="rule-a">A &mdash; {{ rel.earlier.name }} ({{ side_ref(rel.earlier) }}{% if rel.earlier.start_line %}, line {{ rel.earlier.start_line }}{% endif %}) &middot; matched first</th>
-                  <th class="rule-b">B &mdash; {{ rel.later.name }} ({{ side_ref(rel.later) }}{% if rel.later.start_line %}, line {{ rel.later.start_line }}{% endif %}) &middot; {% if rel.kind == "full-shadow" %}never matched{% else %}never applied{% endif %}</th>
-                  <th>Why</th></tr></thead>
-                <tbody>{% for row in rel.fields %}<tr><th>{{ row.field }}</th><td class="rule-a">{{ row.earlier }}</td><td class="rule-b">{{ row.later }}</td>
-                  <td>{% if row.relation == "same" %}same{% elif row.relation == "inside" %}inside A{% else %}opposite{% endif %}</td></tr>{% endfor %}</tbody>
-              </table>
-              {% if rel.also_covered_by %}<span class="small">Also covered by: {{ rel.also_covered_by | join(", ") }}</span>{% endif %}
-              <div class="relation-verdict{% if rel.verdict_kind == "conflict_permits" %} serious{% endif %}"><strong>Verdict:</strong> {{ rel.verdict }}</div>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      {% if group.omitted %}
-      <p class="notice"><strong>{{ group.shown }} of {{ group.count }} affected targets are listed above</strong>,
-         chosen by risk priority so the most serious appear first. The remaining {{ group.omitted }} are the same
-         condition on other targets and carry the same remediation; they are counted in every total in this report
-         and are not a separate problem. Every affected target is listed in the Action tracker workbook.</p>
-      {% endif %}
-      {% endif %}
-
-      {% if group.compliance %}<h4>Compliance Mapping</h4>
-      <ul>{% for item in group.compliance %}<li>{{ item.framework }} {{ item.control }}: {{ item.description }}</li>{% endfor %}</ul>{% endif %}
-      {% if group.references %}<h4>References</h4>
-      <ul>{% for ref in group.references %}<li>{{ ref.title }} - {{ ref.source }}{% if ref.url %} ({{ ref.url }}){% endif %}</li>{% endfor %}</ul>{% endif %}
-    </div>
-  </details>
-{%- endmacro %}
-  <main class="page">
-  <section class="cover">
-    <h1>FICORE Firewall Configuration Review Report</h1>
-    <p><strong>Produced by:</strong> FICORE — Firewall Configuration Review Engine</p>
-    <p><strong>Vendor:</strong> {{ result.vendor }}</p>
-    <p><strong>Generated:</strong> {{ generated_at }}</p>
-    <p><strong>Report Type:</strong> Configuration security review with compliance mapping</p>
-  </section>
-
-  <h2 id="summary">Summary</h2>
-  <p class="summary-text">{{ data.executive_summary }}</p>
-  {% if result.review_type == "rescan" %}
-  <section class="notice">
-    <h3>Original Scan vs Latest Rescan</h3>
-    <p><strong>Original scan ID:</strong> {{ result.baseline_review_id }}</p>
-    <p>This final remediation report verifies only vulnerabilities recorded in the original scan. Findings discovered only in the latest configuration are not included.</p>
-  </section>
-  <div class="summary-grid">
-    <div class="summary-card"><span>Original Findings</span><strong>{{ result.rescan_verifications | length }}</strong></div>
-    <div class="summary-card"><span>Resolved</span><strong>{{ result.rescan_verifications | selectattr("status", "equalto", "resolved") | list | length }}</strong></div>
-    <div class="summary-card"><span>Still Present</span><strong>{{ result.rescan_verifications | selectattr("status", "equalto", "still_present") | list | length }}</strong></div>
-  </div>
-  <table>
-    <thead><tr><th>Original Vulnerability</th><th>Severity</th><th>Latest Rescan Status</th></tr></thead>
-    <tbody>{% for item in result.rescan_verifications %}<tr><td>{{ item.title }}</td><td>{{ item.severity }}</td><td class="{% if item.status == 'resolved' %}pass{% else %}fail{% endif %}">{{ item.status | replace("_", " ") }}</td></tr>{% endfor %}</tbody>
-  </table>
-  {% endif %}
-  <div class="summary-grid">
-    <div class="summary-card"><span>Audited Devices</span><strong>{{ data.device_count }}</strong></div>
-    <div class="summary-card"><span>Findings</span><strong>{{ data.finding_groups | length }}</strong></div>
-    <div class="summary-card"><span>Affected Instances</span><strong>{{ result.findings | length }}</strong></div>
-    <div class="summary-card"><span>Failed Controls</span><strong>{{ data.status_counts.fail }}</strong></div>
-    <div class="summary-card"><span>High/Critical</span><strong>{{ data.severity_counts.critical + data.severity_counts.high }}</strong></div>
-    <div class="summary-card"><span>Overall Risk</span><strong>{{ data.overall_risk }}</strong></div>
-  </div>
-  <p class="notice"><strong>Overall risk:</strong> {{ data.overall_risk }}. This rating is based on the highest deterministic finding severity and must be confirmed by the assessor against business context.</p>
-  <h3>Control outcomes</h3>
-  <p class="small">One row per control evaluated. A control that fired on many rules counts once here.</p>
-  <table>
-    <thead><tr><th>Status</th><th class="count">Controls</th><th>Meaning</th><th>Who acts</th></tr></thead>
-    <tbody>
-      <tr><td class="fail">Fail</td><td class="count">{{ data.status_counts.fail }}</td><td>Configuration evidence shows the control is not met. This is a finding.</td><td>Remediate on the device.</td></tr>
-      <tr><td class="pass">Pass</td><td class="count">{{ data.status_counts.pass }}</td><td>Configuration evidence shows the control is met, or it does not apply.</td><td>No action.</td></tr>
-      <tr><td class="investigate">Manual</td><td class="count">{{ data.status_counts.investigate }}</td><td>The export cannot settle this control. Not a pass and not a fail.</td><td>Assessor verifies on the device.</td></tr>
-      <tr><td class="investigate">Info</td><td class="count">{{ data.status_counts.info }}</td><td>An observation recorded for context. No pass or fail judgement is made.</td><td>Read only.</td></tr>
-    </tbody>
-  </table>
-  <p class="small">Mapped compliance controls are counted separately in <a href="#compliance">Compliance Mapping</a>:
-    {{ data.compliance_status_counts.fail }} fail, {{ data.compliance_status_counts.pass }} pass,
-    {{ data.compliance_status_counts.investigate }} manual,
-    {{ data.compliance_status_counts.informational }} informational. That is a different population — one benchmark
-    control can be satisfied by several checks — so the two tables are not expected to agree.</p>
-
-  <h2 id="contents">Contents</h2>
-  <table class="toc">
-    <thead><tr><th>#</th><th>Section</th><th>What it covers</th><th class="count">Items</th></tr></thead>
-    <tbody>
-      <tr><td>1</td><td><a href="#summary">Summary</a></td><td>Overall risk and control outcomes</td><td class="count">&ndash;</td></tr>
-      <tr><td>2</td><td><a href="#your-report">How to Read This Report</a></td><td>Ratings, priorities and how proofs are shown</td><td class="count">&ndash;</td></tr>
-      <tr><td>3</td><td><a href="#scope">Audit Scope</a></td><td>Devices and contexts assessed</td><td class="count">{{ result.inventory_contexts | length }}</td></tr>
-      <tr><td>4</td><td><a href="#coverage">Analysis Coverage and Limitations</a></td><td>What the export did and did not allow</td><td class="count">&ndash;</td></tr>
-      <tr><td>5</td><td><a href="#risk">Risk Priority</a></td><td>Where the findings sit and how they are prioritised</td><td class="count">{{ data.risk_summary.bands.get("P1", 0) }} P1</td></tr>
-      <tr><td>6</td><td><a href="#technical-findings">Confirmed Vulnerabilities</a></td><td>Every confirmed vulnerability with its proof of concept</td><td class="count">{{ data.confirmed_groups | length }}</td></tr>
-      <tr><td>7</td><td><a href="#manual-validation">Items Requiring Manual Validation</a></td><td>What an assessor must check on the device</td><td class="count">{{ data.manual_groups | length }}</td></tr>
-      <tr><td>8</td><td><a href="#custom-checklist">Custom Checklist</a></td><td>Client-supplied checks</td><td class="count">{{ result.custom_checks | length }}</td></tr>
-      <tr><td>9</td><td><a href="#compliance">Compliance Mapping</a></td><td>One row per framework control</td><td class="count">{{ data.requirement_sections | length }}</td></tr>
-      <tr><td>10</td><td><a href="#appendix">Appendix</a></td><td>Observations, benchmark basis and passed network-flow test cases</td><td class="count">&ndash;</td></tr>
-    </tbody>
-  </table>
-  <p class="small">Counts are groups, not raw instances: a control that fires on many rules is one entry. Sections with a
-     &#9656; marker expand to show every affected target.</p>
-
-  <h2 id="your-report">How to Read This Report</h2>
-  <p class="notice">
-    This report is based on the active FICORE executable controls and extracted configuration evidence.
-    It is not a full PCI DSS, NIST, CIS, or STIG certification report unless the complete official benchmark
-    package has been imported, mapped to executable checks, and reviewed by an authorized assessor.
-  </p>
-  <table>
-    <thead><tr><th>Convention</th><th>Description</th></tr></thead>
-    <tbody>
-      <tr><td>Severity</td><td><strong>Critical</strong> could enable administrative compromise or severe loss of control;
-        <strong>High</strong> is a significant exposure with practical attack or outage potential; <strong>Medium</strong> is a
-        meaningful weakness with limiting conditions; <strong>Low</strong> is a hygiene issue or minor information leakage;
-        <strong>Info</strong> is an observation for awareness.</td></tr>
-      <tr><td>Priority</td><td>Where the finding actually sits: <strong>P1</strong> fix first, <strong>P2</strong> plan now,
-        <strong>P3</strong> schedule, <strong>P4</strong> housekeeping. Internet-facing and untrusted exposure raise it;
-        internal-only and hard-to-exploit conditions lower it.</td></tr>
-      <tr><td>Proof of concept</td><td>Each finding shows up to three excerpts of the configuration export as it sits in the
-        file: line numbers down the side, the block the setting belongs to, and the line the finding rests on highlighted and
-        marked <span class="poc-mark">&#9664; finding</span>. The most exposed instances are shown; every other instance
-        quotes its own line in the finding's evidence table.</td></tr>
-      <tr><td>Config proof</td><td>The export line the check read, quoted verbatim with its line number. A line is quoted
-        only when one states the condition. <em>Not configured in the export</em> means the finding is the absence of a
-        setting, so there is no line to quote; <em>Computed across several statements</em> means no single line states it,
-        and the evidence text gives the values it was computed from.</td></tr>
-      <tr><td>Platform commands</td><td>The change commands under each finding use placeholders in angle brackets for the
-        engineer to fill in. Nothing is executed by this tool, and every change should follow normal change control.</td></tr>
-      <tr><td>Consultant review</td><td>Items requiring environmental, physical, or procedural validation are listed in the
-        Action Tracker and must be confirmed by the reviewer.</td></tr>
-    </tbody>
-  </table>
-
-  <h2 id="scope">Audit Scope</h2>
-  <table>
-    <thead><tr><th>Device</th><th>Name</th><th>Context</th><th>OS</th><th>Type</th></tr></thead>
-    <tbody>
-      {% for item in result.inventory_contexts %}
-      <tr>
-        <td>{{ item.device_type or item.vendor }}</td>
-        <td>{{ item.device_name or item.system_settings.hostname or "Unknown" }}</td>
-        <td>{{ item.context_name or "Default" }}</td>
-        <td>{{ item.os_name or "" }} {{ item.os_version or "" }}</td>
-        <td>{% if item.is_virtual %}Virtual{% else %}Physical{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-
-  <h3>Findings per audited device</h3>
-  <p class="small">Which of the audited targets actually carries the risk. <strong>Controls</strong> counts distinct
-     security conditions &mdash; a control firing on 60 rules is one problem to fix, not 60 &mdash; and
-     <strong>instances</strong> counts the rules, interfaces and settings they apply to. The highest rating is taken
-     from confirmed findings only, so a dormant rule or a contextual observation does not set a device's headline.</p>
-  <table>
-    <thead><tr><th>Device</th><th>Name</th><th>Context</th><th class="count">Rules</th><th class="count">Controls</th><th class="count">Instances</th><th>Highest rating</th></tr></thead>
-    <tbody>
-      {% for row in data.device_finding_rows %}
-      <tr>
-        <td>{{ row.device }}</td>
-        <td>{{ row.name }}</td>
-        <td>{{ row.context }}{% if row.kind == "Virtual" %} <span class="small">(virtual)</span>{% endif %}</td>
-        <td class="count">{{ row.rules }}</td>
-        <td class="count">{{ row.controls }}</td>
-        <td class="count">{{ row.instances }}</td>
-        <td class="{% if row.highest in ['Critical', 'High'] %}fail{% elif row.highest == 'None' %}pass{% endif %}">{{ row.highest }}{% if row.manual %} <span class="small">+ manual</span>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-
-  <h2 id="coverage">Analysis Coverage and Limitations</h2>
-  <p>{{ result.analysis_coverage.summary }}</p>
-  <table><thead><tr><th>Coverage score</th><th>Confidence</th><th>Status</th><th>Detected format</th></tr></thead>
-  <tbody><tr><td>{{ result.analysis_coverage.score }}/100</td><td>{{ result.analysis_coverage.confidence }}</td><td>{{ result.analysis_coverage.status }}</td><td>{{ result.analysis_coverage.detected_format }}</td></tr></tbody></table>
-  {% if result.analysis_coverage.gaps %}<h3>Known gaps</h3><ul>{% for gap in result.analysis_coverage.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
-  {% if result.analysis_coverage.unsupported_capabilities %}<h3>Manual or unsupported areas</h3><ul>{% for gap in result.analysis_coverage.unsupported_capabilities %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
-
-  <h3>Rule-level analysis</h3>
-  <ul class="small">
-    <li><strong>Network-flow test cases:</strong> {{ data.flow_assessment.counts.fail }} failed, {{ data.flow_assessment.counts.pass }} passed,
-      {{ data.flow_assessment.counts.not_assessed }} not assessed, over {{ data.flow_assessment.evaluated_rule_count }} enabled allow rules.
-      Failures are reported under <a href="#technical-findings">Confirmed Vulnerabilities</a>; passes are listed in the Appendix.</li>
-    <li><strong>Rule ordering:</strong> {% if data.conflict_groups %}{% for group in data.conflict_groups %}{{ group.label | lower }} on {{ group.rule_count }} rule{% if group.rule_count != 1 %}s{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}, reported as findings (shadowed, contradicting and overlapping rules){% else %}no ordered conflict was confirmed{% endif %}.</li>
-    <li><strong>NAT and route reachability:</strong> {% if data.reachability_groups %}{% for group in data.reachability_groups %}{{ group.label | lower }} for {{ group.count }} polic{% if group.count == 1 %}y{% else %}ies{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}. A path is confirmed only when policy, translation, routing and egress interface all correlate; a rule with no route at all is a finding{% else %}no paths were traced{% endif %}.</li>
-  </ul>
-  {% if result.policy_conflict_summary.not_analysed %}
-  <p class="notice"><strong>Not assessed in this review.</strong> Rule-ordering analysis compares every
-  rule against every earlier rule in the same evaluation domain, which is not tractable on a very large
-  rulebase. The following were left unassessed, and their absence from the table above is not a
-  statement that they are free of shadowing:</p>
-  <ul>{% for note in result.policy_conflict_summary.not_analysed %}<li>{{ note }}</li>{% endfor %}</ul>
-  {% endif %}
-  {% if result.reachability_summary.not_analysed %}
-  <p class="notice"><strong>Not assessed in this review.</strong> Tracing a path per rule expands every
-  endpoint of that rule against NAT and the routing table, which is not tractable on a very large
-  rulebase. The following were left untraced, and their absence above is not a statement that their
-  traffic is reachable or unreachable:</p>
-  <ul>{% for note in result.reachability_summary.not_analysed %}<li>{{ note }}</li>{% endfor %}</ul>
-  {% endif %}
-  {% if result.reachability_summary.orphan_nat_policy_ids %}<p class="small">NAT policies without a correlated security policy: {{ result.reachability_summary.orphan_nat_policy_ids | join(", ") }}</p>{% endif %}
-
-  <h2 id="risk">Risk Priority</h2>
-  {% if data.risk_summary.has_data %}
-  <p class="small">{{ data.risk_summary.basis }}</p>
-  <table><thead><tr><th>Band</th><th>What it means</th><th>Findings</th></tr></thead><tbody>
-    <tr><td><strong>P1</strong></td><td>Fix first — high impact and reachable across a trust boundary.</td><td class="count">{{ data.risk_summary.bands.get("P1", 0) }}</td></tr>
-    <tr><td><strong>P2</strong></td><td>Plan now — significant impact, or an easy weakness on an exposed path.</td><td class="count">{{ data.risk_summary.bands.get("P2", 0) }}</td></tr>
-    <tr><td><strong>P3</strong></td><td>Schedule — real but either contained or hard to exploit.</td><td class="count">{{ data.risk_summary.bands.get("P3", 0) }}</td></tr>
-    <tr><td><strong>P4</strong></td><td>Housekeeping — hygiene and record-keeping.</td><td class="count">{{ data.risk_summary.bands.get("P4", 0) }}</td></tr>
-  </tbody></table>
-  <h3>Where the findings sit</h3>
-  <table><thead><tr><th>Exposure</th><th>Findings</th></tr></thead><tbody>
-  {% for name, count in data.risk_summary.exposure.items() %}
-    <tr><td>{{ name | replace("undetermined", "not established from the export") }}</td><td class="count">{{ count }}</td></tr>
-  {% endfor %}
-  </tbody></table>
-  <h3>Impact against ease of exploitation</h3>
-  <table><thead><tr><th>Severity</th><th>Ease</th><th>Findings</th></tr></thead><tbody>
-  {% for cell in data.risk_summary.matrix %}<tr><td>{{ cell.severity | title }}</td><td>{{ cell.ease | title }}</td><td class="count">{{ cell.count }}</td></tr>{% endfor %}
-  </tbody></table>
-  {% else %}<p class="notice">This review carries no risk rating, so its findings are not prioritised.
-     Reviews produced before risk rating was added show this; re-run the scan on the same
-     configuration to prioritise them. Severity below is the control's own rating and does not
-     account for where the affected rule sits.</p>{% endif %}
-
-  <h2 id="technical-findings">Confirmed Vulnerabilities</h2>
-  <p class="small">Every condition the configuration evidence confirms, one row per vulnerability, most urgent
-     first. A vulnerability that fires on many rules is one row with every affected rule listed in its section.
-     Network-flow test cases are included here: where one tests the same condition as a finding it is stated
-     inside that finding, and where it tests something no finding covers it is a row of its own. Items the export
-     cannot settle are in <a href="#manual-validation">Items Requiring Manual Validation</a>.</p>
-  <div class="bulk-toggle"><button type="button" data-toggle="confirmed" data-open="1">Expand all</button><button type="button" data-toggle="confirmed" data-open="0">Collapse all</button></div>
-  <table class="findings-index">
-    <thead><tr><th>#</th><th>Severity</th><th>Priority</th><th>Vulnerability</th><th>Affected targets</th><th class="count">Rules</th><th>Fix</th><th>Frameworks</th></tr></thead>
-    <tbody>
-      {% set ns = namespace(divider=false) %}
-      {% for group in data.confirmed_groups %}
-      {% if not group.actionable and not ns.divider %}
-        {% set ns.divider = true %}
-      <tr class="severity-divider">
-        <td colspan="8"><strong>Low</strong> &mdash; confirmed hygiene issues, below the remediation plan above.</td>
-      </tr>
-      {% endif %}
-      <tr>
-        <td class="count">{{ loop.index }}</td>
-        <td><span class="sev-badge sev-{{ group.severity }}">{{ group.severity }}</span></td>
-        <td><strong>{{ group.band_label }}</strong></td>
-        <td><a href="#{{ group.anchor }}">{{ group.title }}</a><br><span class="small"><code>{{ group.rule_id }}</code>{% if group.state %} &middot; {{ group.state | replace("_", " ") }}{% endif %}</span></td>
-        <td>{{ group.target_summary }}</td>
-        <td class="count">{{ group.count }}</td>
-        <td>{{ (group.fix | title) if group.fix else "&mdash;" | safe }}</td>
-        <td class="small">{{ group.frameworks or "&mdash;" | safe }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <div data-group="confirmed">
-  {% for group in data.confirmed_groups %}{{ finding_details(group) }}{% endfor %}
-  </div>
-
-  <h2 id="manual-validation">Items Requiring Manual Validation</h2>
-  {% if data.manual_groups %}
-  <p class="small">The export cannot settle these. Each is neither a pass nor a fail until an assessor checks it on
-     the device and records the evidence; a failed check is then treated as a confirmed vulnerability. The same items
-     are rows of the Action tracker workbook, where the result is recorded.</p>
-  <div class="bulk-toggle"><button type="button" data-toggle="manual" data-open="1">Expand all</button><button type="button" data-toggle="manual" data-open="0">Collapse all</button></div>
-  <table class="findings-index">
-    <thead><tr><th>#</th><th>Severity</th><th>Item to validate</th><th>Affected targets</th><th class="count">Items</th><th>Why the export cannot settle it</th></tr></thead>
-    <tbody>
-      {% for group in data.manual_groups %}
-      <tr>
-        <td class="count">{{ loop.index }}</td>
-        <td><span class="sev-badge sev-{{ group.severity }}">{{ group.severity }}</span></td>
-        <td><a href="#{{ group.anchor }}">{{ group.title }}</a><br><span class="small"><code>{{ group.rule_id }}</code></span></td>
-        <td>{{ group.target_summary }}</td>
-        <td class="count">{{ group.validation.count if group.validation else group.count }}</td>
-        <td class="small">{{ group.validation.why_manual if group.validation and group.validation.why_manual else "" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  <div data-group="manual">
-  {% for group in data.manual_groups %}{% call finding_details(group) %}{% set v = group.validation %}{% if v %}
-      <h4>How to validate</h4>
-      {% if v.why_manual %}<p class="small"><strong>Why the export cannot settle this:</strong> {{ v.why_manual }}</p>{% endif %}
-      <ol>{% for step in v.instructions %}<li>{{ step }}</li>{% endfor %}</ol>
-      {% if v.commands %}<p class="small"><strong>Commands that answer it:</strong></p>
-      <ul class="small">{% for item in v.commands %}<li><code>{{ item }}</code></li>{% endfor %}</ul>{% endif %}
-      {% if v.evidence_required %}<p class="small"><strong>Evidence required:</strong></p>
-      <ul class="small">{% for item in v.evidence_required %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-      <p class="small"><strong>Pass:</strong> {{ v.pass_criteria }}<br><strong>Fail:</strong> {{ v.fail_criteria }}</p>
-      <table class="instance-table">
-        <thead><tr><th>#</th><th>Tracker ID</th><th>Target</th><th>Status</th><th>Assessor notes</th></tr></thead>
-        <tbody>
-          {% for task in v.tasks %}
-          <tr>
-            <td>{{ loop.index }}</td>
-            <td><code>{{ task.id }}</code></td>
-            <td>{{ task.device_name or "Unknown" }}{% if task.context_name %} / {{ task.context_name }}{% endif %}</td>
-            <td>{{ task.status | replace("_", " ") | title }}</td>
-            <td>{{ task.assessor_notes or "" }}{% if task.evidence_record %}<br><strong>Evidence:</strong> {{ task.evidence_record }}{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>{% endif %}{% endcall %}{% endfor %}
-  </div>
-  {% else %}<p>No item in this review needs manual validation.</p>{% endif %}
-
-  <h2 id="custom-checklist">Custom Checklist</h2>
-  {% if result.custom_checks %}
-  <p><strong>Total:</strong> {{ result.custom_checks | length }} |
-     <strong>Passed:</strong> {{ data.checklist_counts.passed }} |
-     <strong>Failed:</strong> {{ data.checklist_counts.failed }}
-     {% if data.checklist_counts.confirm %}| <strong>Confirm mapping:</strong> {{ data.checklist_counts.confirm }}{% endif %}
-     {% if data.checklist_counts.not_assessed %}| <strong>Not assessed:</strong> {{ data.checklist_counts.not_assessed }}{% endif %}</p>
-  <table>
-    <thead><tr><th>Item</th><th>Expected</th><th>Operator</th><th>Status</th><th>Evidence</th></tr></thead>
-    <tbody>
-      {% for item in result.custom_checks %}
-      <tr>
-        <td>{{ item.title }}</td>
-        <td>{{ item.expected }}</td>
-        <td>{{ item.operator }}</td>
-        <td class="{% if item.status == 'pass' %}pass{% elif item.status == 'fail' %}fail{% else %}manual{% endif %}">
-          {% if item.status == 'pass' %}Pass{% elif item.status == 'fail' %}Fail
-          {% elif item.status == 'confirm_mapping' %}Confirm mapping
-          {% elif item.status == 'unmapped' %}Not assessed
-          {% elif item.status == 'unreadable' %}Unreadable
-          {% else %}{% if item.passed %}Pass{% else %}Fail{% endif %}{% endif %}</td>
-        <td>{{ item.evidence }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p>No custom checklist was supplied for this review.</p>
-  {% endif %}
-
-  <h2 id="compliance">Compliance Mapping</h2>
-  <p class="notice">One row per framework control. The vulnerabilities themselves are in
-     <a href="#technical-findings">Confirmed Vulnerabilities</a> and
-     <a href="#manual-validation">Items Requiring Manual Validation</a>, where each one names the
-     frameworks it maps to.</p>
-  <p class="small">A control fails here because a finding above supports it. It adds no new evidence,
-     and one framework control can be satisfied by several checks, so these counts do not match the
-     control outcomes in the summary.</p>
-  {% if data.requirement_sections %}
-  <table>
-    <thead><tr><th>Framework</th><th>Control</th><th>Requirement</th><th>Status</th><th>Rating</th><th class="count">Findings</th><th>Supported by</th></tr></thead>
-    <tbody>
-      {% for section in data.requirement_sections %}
-      <tr>
-        <td>{{ section.control.framework }}</td>
-        <td><code>{{ section.control.control }}</code></td>
-        <td class="small">{{ section.control.description }}</td>
-        <td><span class="status {{ section.control.status }}">{{ section.control.status }}</span></td>
-        <td>{{ section.control.highest_severity }}</td>
-        <td class="count">{{ section.total }}</td>
-        <td class="small">{{ section.finding_titles }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-    <p>No mapped compliance controls were produced for this review.</p>
-  {% endif %}
-
-  <h2 id="appendix">Appendix</h2>
-  {% if data.observation_groups %}
-  <h3 id="observations">Observations</h3>
-  <p class="small">Recorded for context. No pass or fail judgement is made and nothing here needs remediation.</p>
-  <table>
-    <thead><tr><th>#</th><th>Observation</th><th>Affected targets</th><th class="count">Instances</th><th>What was observed</th></tr></thead>
-    <tbody>{% for group in data.observation_groups %}<tr><td class="count">{{ loop.index }}</td><td>{{ group.title }}<br><span class="small"><code>{{ group.rule_id }}</code></span></td>
-      <td>{{ group.target_summary }}</td><td class="count">{{ group.count }}</td><td class="small">{{ group.description }}</td></tr>{% endfor %}</tbody>
-  </table>
-  {% endif %}
-  <h3 id="benchmarks">Benchmark basis</h3>
-  {% if result.applied_benchmarks %}
-  <table>
-    <thead>
-      <tr><th>Benchmark</th><th>Version</th><th>Category</th><th>Executable Controls</th><th>Source Status</th><th>Coverage Status</th><th>Applies To</th><th>Note</th></tr>
-    </thead>
-    <tbody>
-      {% for item in result.applied_benchmarks %}
-      <tr>
-        <td>{{ item.name }}</td>
-        <td>{{ item.version or "" }}</td>
-        <td>{{ item.category }}</td>
-        <td>{{ item.executable_control_count }}/{{ item.control_count }}</td>
-        <td>{{ item.source_status }}</td>
-        <td>{{ item.coverage_status }}</td>
-        <td>{{ item.applies_to | join(", ") }}</td>
-        <td>{{ item.coverage_note or "" }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p>No benchmark records were applied to this review.</p>
-  {% endif %}
-  {% if result.knowledge_versions %}{% set kv = result.knowledge_versions %}
-  <p>Catalogs used: rule catalog {{ kv.rule_catalog_version or "unversioned" }} (fingerprint {{ kv.rule_catalog_fingerprint or "n/a" }}); vulnerability catalog {{ kv.vulnerability_catalog_version or "unversioned" }} (fingerprint {{ kv.vulnerability_catalog_fingerprint or "n/a" }}, {{ kv.vulnerability_record_count }} advisories). A finding that differs from an earlier review of the same configuration can be traced to a catalog change by these values.</p>
-  {% endif %}
-
-  <h3 id="passed-flows">Passed network-flow test cases</h3>
-  {% if data.flow_assessment.passed %}
-  <table>
-    <thead><tr><th>ID</th><th>Test case</th><th>Question asked</th><th class="count">Rules checked</th><th class="count">Disabled would match</th><th>Scope</th></tr></thead>
-    <tbody>
-      {% for row in data.flow_assessment.passed %}
-      <tr><td>{{ row.id }}</td><td class="pass">{{ row.title }}</td><td class="small">{{ row.question }}</td><td class="count">{{ row.evaluated }}</td><td class="count">{{ row.disabled or "&ndash;" | safe }}</td><td>{{ row.scope }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}<p>No network-flow test case passed on the extracted rulebase.</p>{% endif %}
-
-  <p class="small">Coverage matrix details are intentionally excluded from client reports and remain available inside the FICORE consultant workspace.</p>
-  </main>
-<script>
-// A linked control may be collapsed. Open the targeted section (and any
-// section containing the target) so a link from the summary tables always
-// lands on visible content.
-(function () {
-  function revealTarget() {
-    var id = window.location.hash.slice(1);
-    if (!id) { return; }
-    var node = document.getElementById(id);
-    if (!node) { return; }
-    var element = node;
-    while (element) {
-      if (element.tagName === "DETAILS") { element.open = true; }
-      element = element.parentElement;
-    }
-    node.scrollIntoView();
-  }
-  window.addEventListener("hashchange", revealTarget);
-  // Expand or collapse every vulnerability of one table at once.
-  document.addEventListener("click", function (event) {
-    var button = event.target.closest ? event.target.closest("button[data-toggle]") : null;
-    if (!button) { return; }
-    var group = document.querySelector('[data-group="' + button.getAttribute("data-toggle") + '"]');
-    if (!group) { return; }
-    var open = button.getAttribute("data-open") === "1";
-    Array.prototype.forEach.call(group.querySelectorAll(":scope > details.control"), function (item) {
-      item.open = open;
-    });
-  });
-  window.addEventListener("DOMContentLoaded", revealTarget);
-})();
-</script>
-</body>
-</html>
-""",
+    (Path(__file__).resolve().parents[1] / "templates" / "report.html").read_text(encoding="utf-8"),
     autoescape=True,
 )
 
@@ -798,6 +126,7 @@ class ReportGenerator:
             generated_at=self._generated_at(),
             data=self._report_data(result),
             capped=self._join_capped,
+            outline=outline,
         )
 
     def pdf(self, result: ReviewResult) -> bytes:
@@ -819,15 +148,11 @@ class ReportGenerator:
         title = document.add_paragraph()
         title.style = document.styles["Title"]
         title.alignment = WD_ALIGN_PARAGRAPH.LEFT
-        title.add_run("FICORE Firewall Configuration Review Report").bold = True
-        subtitle = document.add_paragraph(
-            "Original scan and latest rescan remediation report"
-            if result.review_type == "rescan"
-            else "Configuration security review with compliance mapping"
-        )
+        title.add_run(outline.TITLE).bold = True
+        subtitle = document.add_paragraph(outline.report_type(result.review_type))
         subtitle.style = document.styles["Subtitle"]
         subtitle.paragraph_format.space_after = Pt(4)
-        engine_line = document.add_paragraph("Produced by FICORE — Firewall Configuration Review Engine")
+        engine_line = document.add_paragraph(f"Produced by {outline.PRODUCER}")
         engine_line.paragraph_format.space_after = Pt(14)
 
         self._add_key_value_table(
@@ -840,16 +165,13 @@ class ReportGenerator:
             ],
         )
 
-        document.add_heading("Summary", level=2)
-        document.add_paragraph(result.summary)
+        document.add_heading(outline.SECTIONS["summary"].title, level=2)
+        document.add_paragraph(data["executive_summary"])
         if result.review_type == "rescan":
             resolved = sum(item.status == "resolved" for item in result.rescan_verifications)
             document.add_heading("Original Scan vs Latest Rescan", level=2)
             document.add_paragraph(f"Original scan ID: {result.baseline_review_id}")
-            document.add_paragraph(
-                "This final remediation report verifies only vulnerabilities recorded in the original scan. "
-                "Findings discovered only in the latest configuration are not included."
-            )
+            self._add_outline_text(document, "rescan")
             self._add_table(
                 document,
                 ["Original vulnerability", "Severity", "Latest rescan status"],
@@ -881,103 +203,39 @@ class ReportGenerator:
                     data["severity_counts"]["critical"] + data["severity_counts"]["high"],
                     "Items requiring priority remediation attention.",
                 ),
+                ("Overall risk", data["overall_risk"], "Highest deterministic finding severity."),
             ],
             [2300, 1200, 5860],
         )
+        self._add_outline_text(document, "overall_risk", callout=True, risk=data["overall_risk"])
         document.add_heading("Control outcomes", level=3)
-        self._add_callout(
-            document,
-            "One row per control evaluated, matching the Testcase Results table. A control that fired "
-            "on many rules counts once here.",
-        )
+        self._add_outline_text(document, "control_outcomes", callout=True)
         self._add_table(
             document,
             ["Status", "Controls", "Meaning", "Who acts"],
-            [
-                ("Fail", data["status_counts"]["fail"], "Configuration evidence shows the control is not met.",
-                 "Remediate on the device."),
-                ("Pass", data["status_counts"]["pass"], "Configuration evidence shows the control is met, or it does not apply.",
-                 "No action."),
-                (
-                    "Manual",
-                    data["status_counts"]["investigate"],
-                    "The export cannot settle this control. Not a pass and not a fail.",
-                    "Assessor verifies on the device.",
-                ),
-                (
-                    "Info",
-                    data["status_counts"]["info"],
-                    "An observation recorded for context. No pass or fail judgement is made.",
-                    "Read only.",
-                ),
-            ],
+            [(label, data["status_counts"][key], meaning, who) for key, label, meaning, who in outline.CONTROL_OUTCOMES],
             [1300, 1000, 4660, 2400],
         )
-        self._add_callout(
-            document,
-            "Mapped compliance controls are counted separately in the Compliance section: "
-            f"{data['compliance_status_counts']['fail']} fail, "
-            f"{data['compliance_status_counts']['pass']} pass, "
-            f"{data['compliance_status_counts']['investigate']} manual, "
-            f"{data['compliance_status_counts']['informational']} informational. "
-            "That is a different population — "
-            "one benchmark control can be satisfied by several checks — so the two tables are not "
-            "expected to agree.",
+        compliance = data["compliance_status_counts"]
+        self._add_outline_text(
+            document, "compliance_population", callout=True, fail=compliance["fail"], passed=compliance["pass"],
+            manual=compliance["investigate"], informational=compliance["informational"],
         )
 
         document.add_heading("Contents", level=2)
-        for number, item in enumerate(
-            [
-                "Summary",
-                "How to Read This Report",
-                "Audit Scope",
-                "Analysis Coverage and Limitations",
-                "Risk Priority",
-                "Confirmed Vulnerabilities",
-                "Items Requiring Manual Validation",
-                "Custom Checklist",
-                "Compliance Mapping",
-                "Appendix \u2014 observations, benchmark basis and passed network-flow test cases",
-            ],
-            start=1,
-        ):
-            document.add_paragraph(f"{number}. {item}", style=None)
-
-        document.add_heading("How to Read This Report", level=2)
-        self._add_callout(
-            document,
-            "This report is based on the active FICORE executable controls and extracted "
-            "configuration evidence. It is not a full PCI DSS, NIST, CIS, or STIG certification "
-            "report unless the complete official benchmark package has been imported, mapped to "
-            "executable checks, and reviewed by an authorized assessor.",
-        )
         self._add_table(
             document,
-            ["Convention", "Description"],
-            [
-                ("Severity", "Critical could enable administrative compromise or severe loss of control; High is a "
-                 "significant exposure with practical attack or outage potential; Medium is a meaningful weakness "
-                 "with limiting conditions; Low is a hygiene issue or minor information leakage; Info is an "
-                 "observation for awareness."),
-                ("Priority", "Where the finding actually sits: P1 fix first, P2 plan now, P3 schedule, P4 "
-                 "housekeeping. Internet-facing and untrusted exposure raise it; internal-only and "
-                 "hard-to-exploit conditions lower it."),
-                ("Proof of concept", "Each finding shows up to three excerpts of the configuration export as it "
-                 "sits in the file: line numbers down the side, the block the setting belongs to, and the line "
-                 "the finding rests on highlighted and marked \u25c0 finding. The most exposed instances are "
-                 "shown; every other instance quotes its own line in the finding's evidence table."),
-                ("Config proof", "The export line the check read, quoted verbatim with its line number. \"Not "
-                 "configured in the export\" means the finding is the absence of a setting, so there is no line "
-                 "to quote; \"Computed across several statements\" means no single line states it."),
-                ("Platform commands", "Change commands use placeholders in angle brackets for the engineer to "
-                 "fill in. Nothing is executed by this tool; every change should follow normal change control."),
-                ("Consultant review", "Items requiring environmental, physical, or procedural validation are "
-                 "listed in the Action Tracker and must be confirmed by the reviewer."),
-            ],
-            [2200, 7160],
+            ["#", "Section", "What it covers", "Items"],
+            [(number, row["title"], row["covers"], row["items"]) for number, row in enumerate(data["contents"], start=1)],
+            [500, 3300, 4560, 1000],
         )
+        self._add_outline_text(document, "contents")
 
-        document.add_heading("Audit Scope", level=2)
+        document.add_heading(outline.SECTIONS["your-report"].title, level=2)
+        self._add_outline_text(document, "disclaimer", callout=True)
+        self._add_conventions_table(document)
+
+        document.add_heading(outline.SECTIONS["scope"].title, level=2)
         self._add_table(
             document,
             ["Device", "Name", "Context", "OS", "Type"],
@@ -995,27 +253,23 @@ class ReportGenerator:
         )
 
         document.add_heading("Findings per audited device", level=3)
-        self._add_callout(
-            document,
-            "Which of the audited targets carries the risk. Controls counts distinct security "
-            "conditions — a control firing on 60 rules is one problem to fix, not 60 — and instances "
-            "counts the rules, interfaces and settings they apply to. The highest rating is taken from "
-            "confirmed findings only.",
-        )
+        self._add_outline_text(document, "per_device", callout=True)
         self._add_table(
             document,
-            ["Name", "Context", "Rules", "Controls", "Instances", "Highest rating"],
+            ["Device", "Name", "Context", "Rules", "Controls", "Instances", "Highest rating"],
             [
                 (
-                    row["name"], row["context"], row["rules"], row["controls"],
+                    row["device"], row["name"],
+                    row["context"] + (" (virtual)" if row["kind"] == "Virtual" else ""),
+                    row["rules"], row["controls"],
                     row["instances"], row["highest"] + (" + manual" if row["manual"] else ""),
                 )
                 for row in data["device_finding_rows"]
             ],
-            [2100, 2000, 900, 1000, 1100, 2260],
+            [1800, 1600, 1500, 800, 1000, 1000, 1660],
         )
 
-        document.add_heading("Analysis Coverage and Limitations", level=2)
+        document.add_heading(outline.SECTIONS["coverage"].title, level=2)
         document.add_paragraph(result.analysis_coverage.summary)
         self._add_table(
             document,
@@ -1066,7 +320,7 @@ class ReportGenerator:
         for note in [*result.policy_conflict_summary.not_analysed, *result.reachability_summary.not_analysed]:
             document.add_paragraph(f"Not assessed: {note}", style="List Bullet")
 
-        document.add_heading("Risk Priority", level=2)
+        document.add_heading(outline.SECTIONS["risk"].title, level=2)
         risk = data["risk_summary"]
         if risk["has_data"]:
             self._add_callout(document, risk["basis"])
@@ -1074,13 +328,7 @@ class ReportGenerator:
                 document,
                 ["Band", "What it means", "Findings"],
                 [
-                    (band, meaning, risk["bands"].get(band, 0))
-                    for band, meaning in (
-                        ("P1", "Fix first \u2014 high impact and reachable across a trust boundary."),
-                        ("P2", "Plan now \u2014 significant impact, or an easy weakness on an exposed path."),
-                        ("P3", "Schedule \u2014 real but either contained or hard to exploit."),
-                        ("P4", "Housekeeping \u2014 hygiene and record-keeping."),
-                    )
+                    (band, meaning, risk["bands"].get(band, 0)) for band, meaning in outline.BANDS
                 ],
                 [900, 6200, 1060],
             )
@@ -1102,21 +350,10 @@ class ReportGenerator:
                 [2800, 2800, 2560],
             )
         else:
-            self._add_callout(
-                document,
-                "This review carries no risk rating, so its findings are not prioritised. Reviews "
-                "produced before risk rating was added show this; re-run the scan on the same "
-                "configuration to prioritise them. Severity below is the control's own rating and "
-                "does not account for where the affected rule sits.",
-            )
+            self._add_outline_text(document, "no_risk", callout=True)
 
-        document.add_heading("Confirmed Vulnerabilities", level=2)
-        document.add_paragraph(
-            "Every condition the configuration evidence confirms, one row per vulnerability, most urgent "
-            "first. Network-flow test cases are included: where one tests the same condition as a finding it "
-            "is stated inside that finding, and where it tests something no finding covers it is a row of its "
-            "own. Items the export cannot settle are in Items Requiring Manual Validation."
-        )
+        document.add_heading(outline.SECTIONS["technical-findings"].title, level=2)
+        self._add_outline_text(document, "confirmed")
         rows = []
         divider_written = False
         for index, group in enumerate(data["confirmed_groups"], start=1):
@@ -1143,13 +380,9 @@ class ReportGenerator:
         for group in data["confirmed_groups"]:
             self._docx_finding_group(document, group, result)
 
-        document.add_heading("Items Requiring Manual Validation", level=2)
+        document.add_heading(outline.SECTIONS["manual-validation"].title, level=2)
         if data["manual_groups"]:
-            document.add_paragraph(
-                "The export cannot settle these. Each is neither a pass nor a fail until an assessor checks it "
-                "on the device and records the evidence; a failed check is then treated as a confirmed "
-                "vulnerability. The same items are rows of the Action tracker workbook."
-            )
+            self._add_outline_text(document, "manual")
             self._add_table(
                 document,
                 ["#", "Severity", "Item to validate", "Items", "Why the export cannot settle it"],
@@ -1170,7 +403,7 @@ class ReportGenerator:
         else:
             document.add_paragraph("No item in this review needs manual validation.")
 
-        document.add_heading("Custom Checklist", level=2)
+        document.add_heading(outline.SECTIONS["custom-checklist"].title, level=2)
         if result.custom_checks:
             document.add_paragraph(
                 f"Checklist status: {len(result.custom_checks)} tested, "
@@ -1194,17 +427,9 @@ class ReportGenerator:
         else:
             document.add_paragraph("No custom checklist was supplied for this review.")
 
-        document.add_heading("Compliance Mapping", level=2)
-        self._add_callout(
-            document,
-            "One row per framework control, and nothing else: the findings themselves are in the "
-            "single findings table above, where each one carries the frameworks it maps to. This "
-            "section used to restate every finding again under every framework it touched, which "
-            "scattered the vulnerabilities instead of listing them. A control fails here because a "
-            "finding above supports it; it adds no new evidence, and one framework control can be "
-            "satisfied by several checks, so these counts do not match the control outcomes in the "
-            "summary.",
-        )
+        document.add_heading(outline.SECTIONS["compliance"].title, level=2)
+        self._add_outline_text(document, "compliance", callout=True)
+        self._add_outline_text(document, "compliance_basis")
         if data["requirement_sections"]:
             self._add_table(
                 document,
@@ -1229,12 +454,10 @@ class ReportGenerator:
         else:
             document.add_paragraph("No mapped compliance controls were produced for this review.")
 
-        document.add_heading("Appendix", level=2)
+        document.add_heading(outline.SECTIONS["appendix"].title, level=2)
         if data["observation_groups"]:
             document.add_heading("Observations", level=3)
-            document.add_paragraph(
-                "Recorded for context. No pass or fail judgement is made and nothing here needs remediation."
-            )
+            self._add_outline_text(document, "observations")
             self._add_table(
                 document,
                 ["#", "Observation", "Affected targets", "Instances", "What was observed"],
@@ -1575,7 +798,34 @@ class ReportGenerator:
     def _add_key_value_table(self, document: Document, rows: list[tuple[str, str]]) -> None:
         self._add_table(document, ["Field", "Value"], rows, [2200, 7160])
 
-    def _add_callout(self, document: Document, text: str) -> None:
+    def _add_conventions_table(self, document: Document) -> None:
+        """"How to Read This Report": the conventions table, with its bold terms."""
+        self._add_table(document, ["Convention", "Description"], [(label, "") for label, _ in outline.CONVENTIONS], [2200, 7160])
+        table = document.tables[-1]
+        for row, (_, text) in zip(table.rows[1:], outline.CONVENTIONS, strict=True):
+            paragraph = row.cells[1].paragraphs[0]
+            # After _add_table's cell formatting, which sets every run non-bold.
+            self._write_runs(paragraph, outline.docx_runs(text), size=Pt(9))
+
+    def _add_outline_text(self, document: Document, key: str, callout: bool = False, style=None, **values) -> None:
+        """A fixed passage from ``report_outline``, with its bold/italic runs."""
+        pieces = outline.docx_runs(key, **values)
+        if callout:
+            self._add_callout(document, "", pieces=pieces)
+            return
+        paragraph = document.add_paragraph(style=style)
+        self._write_runs(paragraph, pieces)
+
+    @staticmethod
+    def _write_runs(paragraph, pieces, size=None) -> None:
+        for words, bold, italic in pieces:
+            run = paragraph.add_run(words)
+            run.bold = bold or None
+            run.italic = italic or None
+            if size is not None:
+                run.font.size = size
+
+    def _add_callout(self, document: Document, text: str, pieces=None) -> None:
         table = document.add_table(rows=1, cols=1)
         table.alignment = WD_TABLE_ALIGNMENT.LEFT
         table.autofit = False
@@ -1584,8 +834,7 @@ class ReportGenerator:
         cell.text = ""
         paragraph = cell.paragraphs[0]
         paragraph.paragraph_format.space_after = Pt(0)
-        run = paragraph.add_run(text)
-        run.font.size = Pt(10)
+        self._write_runs(paragraph, pieces or [(text, False, False)], size=Pt(10))
         self._shade_cell(cell, "F3F7FF")
         self._set_cell_margins(cell, top=120, bottom=120, start=160, end=160)
         document.add_paragraph()
@@ -1733,7 +982,23 @@ class ReportGenerator:
     def _report_data(self, result: ReviewResult) -> dict:
         data = self._report_sections(result)
         data.update(self._vulnerability_tables(result, data))
+        data["contents"] = self._contents(result, data)
         return data
+
+    def _contents(self, result: ReviewResult, data: dict) -> list[dict]:
+        """The Contents table: every section with what it covers and how many items it holds."""
+        items = {
+            "scope": len(result.inventory_contexts),
+            "risk": f"{data['risk_summary']['bands'].get('P1', 0)} P1",
+            "technical-findings": len(data["confirmed_groups"]),
+            "manual-validation": len(data["manual_groups"]),
+            "custom-checklist": len(result.custom_checks),
+            "compliance": len(data["requirement_sections"]),
+        }
+        return [
+            {"key": key, "title": section.title, "covers": section.covers, "items": items.get(key, "–")}
+            for key, section in outline.SECTIONS.items()
+        ]
 
     #: The finding a network-flow test case restates. The test cases follow
     #: Nipper's Filter Rules family and several are the same condition as a
@@ -1802,7 +1067,7 @@ class ReportGenerator:
             group["validation"] = validations.pop(group["rule_id"], None)
         # A tracker item raised from a finding filed elsewhere still has to be
         # done; it is listed with its instructions alone.
-        for rule_id, validation in validations.items():
+        for validation in validations.values():
             manual.append(self._validation_only_group(validation))
         figure = 0
         for group in [*confirmed, *manual]:
@@ -2712,4 +1977,4 @@ class ReportGenerator:
         return order.get(finding.severity.value, 5)
 
     def _generated_at(self) -> str:
-        return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        return datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")

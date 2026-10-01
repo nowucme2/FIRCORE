@@ -5,10 +5,9 @@ import json
 import shutil
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
-
 
 DEFAULT_KNOWLEDGE_BASE = Path(__file__).resolve().parents[3] / "knowledge_base"
 
@@ -101,7 +100,7 @@ class SourceMonitor:
 
     def _fetch(self, source: KnowledgeSource) -> bytes:
         if source.fetch_method == "manual_upload":
-            return f"{source.source_id}:{source.version}:{source.official_url}".encode("utf-8")
+            return f"{source.source_id}:{source.version}:{source.official_url}".encode()
         if source.official_url.startswith("file://"):
             return Path(source.official_url.removeprefix("file://")).read_bytes()
         request = Request(source.official_url, headers={"User-Agent": "FRR-AKIE/0.1"})
@@ -152,7 +151,7 @@ class RuleCandidateGenerator:
         pending_dir = self.knowledge_base / "rules" / "pending_review"
         review_dir.mkdir(parents=True, exist_ok=True)
         pending_dir.mkdir(parents=True, exist_ok=True)
-        candidate_id = f"FRR-CANDIDATE-{source_id.upper().replace('-', '_')}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+        candidate_id = f"FRR-CANDIDATE-{source_id.upper().replace('-', '_')}-{datetime.now(UTC).strftime('%Y%m%d%H%M%S')}"
         candidate = {
             "rule_id": candidate_id,
             "title": f"Candidate rule from {source_id} source change",
@@ -259,7 +258,7 @@ class RulePublisher:
         raise FileNotFoundError(rule_id)
 
     def _rollback_package(self) -> Path:
-        version = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+        version = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
         target = self.knowledge_base / "rollback" / version
         target.mkdir(parents=True, exist_ok=True)
         approved = self.rules_dir / "approved"
@@ -346,7 +345,7 @@ def _safe(value: str) -> str:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 if __name__ == "__main__":

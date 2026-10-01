@@ -52,8 +52,8 @@ from frr.domain.common_model import (
     NatPolicy,
     NetworkZone,
     NtpSettings,
-    PasswordPolicy,
     ObjectGroup,
+    PasswordPolicy,
     PolicyInspection,
     Route,
     SecurityPolicy,
@@ -128,6 +128,19 @@ def _entries(node: ET.Element | None, path: str) -> list[ET.Element]:
 
 def _yes(node: ET.Element | None, path: str) -> bool:
     return (_text(node, path) or "").lower() == "yes"
+
+
+def _panos_applications(entry: ET.Element) -> list[str]:
+    """Applications and URL categories the rule matches on; empty means any.
+
+    Two rules on the same addresses and ports that name different applications
+    or URL categories match different traffic -- without these, a Facebook
+    rule read as a duplicate of the Instagram rule below it. URL categories
+    carry a ``url-category:`` prefix so App-ID checks can tell them apart.
+    """
+    applications = [app for app in _members(entry, "application") if app.lower() != "any"]
+    categories = [f"url-category:{name}" for name in _members(entry, "category") if name.lower() != "any"]
+    return applications + categories
 
 
 def _panos_services(entry: ET.Element) -> list[str]:
@@ -665,6 +678,7 @@ class PanosXmlConfig:
                         sources=_members(entry, "source"),
                         destinations=_members(entry, "destination"),
                         services=_panos_services(entry),
+                        applications=_panos_applications(entry),
                         source_zones=_members(entry, "from"),
                         destination_zones=_members(entry, "to"),
                         action="allow" if action in {"allow", "permit"} else "deny",

@@ -5,7 +5,6 @@ from pydantic import BaseModel, Field
 
 from frr.domain.findings import ComplianceMapping, Reference, Severity
 
-
 AKIE_BENCHMARK_PATH = Path(__file__).resolve().parents[1] / "data" / "akie" / "benchmark_catalog.json"
 
 
