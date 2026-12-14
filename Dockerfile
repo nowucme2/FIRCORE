@@ -7,10 +7,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/*
+# Try HTTPS first; if the build network blocks or intercepts it (corporate
+# proxy / VPN / TLS inspection), fall back to plain HTTP. Packages are still
+# GPG-verified by apt either way. Retries cover transient mirror hiccups.
+RUN set -eux; \
+    APT_OPTS="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"; \
+    sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources; \
+    if ! apt-get $APT_OPTS update; then \
+        echo "HTTPS apt mirror unreachable - falling back to HTTP"; \
+        sed -i 's|https://deb.debian.org|http://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources; \
+        apt-get $APT_OPTS update; \
+    fi; \
+    apt-get $APT_OPTS install -y --no-install-recommends \
+        build-essential libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core; \
+    rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md ./
 COPY src ./src
