@@ -4564,6 +4564,111 @@
               "url": "https://public.cyber.mil/stigs/downloads/"
             }
           ]
+        },
+        {
+          "id": "FRR-USAGE-001",
+          "enabled": true,
+          "title": "Allow rule has no hits in the counter period: {policy_name}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The supplied hit-count export shows that this enabled allow rule has not matched any traffic in the period its counter covers (90 days or more). The configuration alone cannot show this; it comes from the device's own counters.",
+          "impact": "An allow rule nobody uses is access nobody is watching. It stays open for whoever finds it, widens what an attacker can reach after a compromise, and adds a rule every later review has to read and justify.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.7",
+              "description": "Configurations of network security controls are reviewed at least once every six months to confirm they are relevant and effective."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            },
+            {
+              "title": "PCI DSS v4.0.1 Requirement 1.2.7",
+              "source": "PCI Security Standards Council",
+              "url": "https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0_1.pdf"
+            }
+          ],
+          "recommendation": "Confirm with the rule's owner that the access is no longer needed, then disable the rule for a few weeks and delete it if nothing breaks. Before relying on a zero count, check that the counter period is right: counters reset on reboot, failover and manual clear, and on an HA pair each unit counts only the traffic it handled."
+        },
+        {
+          "id": "FRR-USAGE-002",
+          "enabled": true,
+          "title": "Allow rule not used for 90 days or more: {policy_name}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The supplied hit-count export shows this enabled allow rule was used in the past, but its last hit is 90 days or more before the export was taken.",
+          "impact": "Access that served a past project or migration stays open after the need has gone. It is no longer watched by anyone who would notice misuse, and every later review has to justify it again.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.7",
+              "description": "Configurations of network security controls are reviewed at least once every six months to confirm they are relevant and effective."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            },
+            {
+              "title": "PCI DSS v4.0.1 Requirement 1.2.7",
+              "source": "PCI Security Standards Council",
+              "url": "https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0_1.pdf"
+            }
+          ],
+          "recommendation": "Ask the rule's owner whether the access is still needed; seasonal jobs (year-end, DR tests) can be idle for months. If it is not, disable the rule, watch for complaints, then delete it."
+        },
+        {
+          "id": "FRR-USAGE-003",
+          "enabled": true,
+          "title": "Broad allow rule carries very little traffic: {policy_name}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "An allow rule with an unrestricted source, destination or service has matched at most one connection a day on average over 90 days or more, according to the supplied hit-count export.",
+          "impact": "The rule opens far more than the traffic it carries needs. Anything in its unrestricted scope can use it, while the few legitimate flows could be allowed by a narrow rule. With so little traffic, the log names every real flow, so narrowing it carries little risk of breaking anything.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.7",
+              "description": "Configurations of network security controls are reviewed at least once every six months to confirm they are relevant and effective."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy",
+              "source": "NIST",
+              "url": "https://csrc.nist.gov/pubs/sp/800/41/r1/final"
+            },
+            {
+              "title": "PCI DSS v4.0.1 Requirement 1.2.7",
+              "source": "PCI Security Standards Council",
+              "url": "https://docs-prv.pcisecuritystandards.org/PCI%20DSS/Standard/PCI-DSS-v4_0_1.pdf"
+            }
+          ],
+          "recommendation": "List the flows the rule carries from its traffic log over the counter period, add narrow rules for them above it, disable the broad rule and watch for denied legitimate traffic before deleting it."
         }
       ]
     },

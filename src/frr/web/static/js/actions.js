@@ -29,6 +29,10 @@ async function runReview() {
   if (elements.checklistFile.files[0]) {
     data.append("checklist_file", elements.checklistFile.files[0]);
   }
+  if (elements.usageFile?.files[0]) {
+    data.append("usage_file", elements.usageFile.files[0]);
+  }
+  data.append("usage_window_days", elements.usageWindowDays?.value.trim() || "");
 
   try {
     const response = await fetch("/api/v1/reviews/upload", {
@@ -56,6 +60,10 @@ async function runReview() {
     state.lastReport = null;
     elements.checklistFile.value = "";
     elements.checklistFileName.textContent = "No checklist file selected";
+    if (elements.usageFile) {
+      elements.usageFile.value = "";
+      elements.usageFileName.textContent = "No hit-count export selected";
+    }
     renderResult();
     switchWorkspaceTab("results");
     if ((state.result.custom_checks || []).length) {
@@ -449,6 +457,9 @@ async function runRescan() {
     data.append("baseline_review_id", baselineId);
     data.append("storage_folder", elements.storageFolder.value || "default");
     data.append("review_name", elements.rescanName.value.trim());
+    if (elements.rescanUsageFile?.files[0]) {
+      data.append("usage_file", elements.rescanUsageFile.files[0]);
+    }
     const response = await fetch("/api/v1/reviews/rescan", { method: "POST", headers: authHeaders(), body: data });
     if (response.status === 401) {
       scan?.close();
@@ -466,7 +477,7 @@ async function runRescan() {
     elements.rescanReportPanel.classList.remove("hidden");
     setRescanReportAvailability(true, payload.history_item);
     setRescanStatus(
-      `Verification complete: ${payload.history_item?.resolved_count || 0} resolved and ${payload.history_item?.still_present_count || 0} still present. Final report is ready below.`,
+      `Verification complete: ${payload.history_item?.resolved_count || 0} resolved and ${payload.history_item?.still_present_count || 0} still present. Final report is ready below.${(payload.warnings || []).length ? ` ${payload.warnings.join(" ")}` : ""}`,
       false
     );
     await loadReviewHistory();

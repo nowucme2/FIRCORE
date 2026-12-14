@@ -68,6 +68,8 @@ class Evidence(BaseModel):
     #:                         no line can prove it and none is shown.
     #: ``derived``  computed across several statements (an overlap, a count),
     #:              so no single line states it.
+    #: ``usage_export``  read from the rule-usage (hit-count) export supplied
+    #:                   with the configuration, which no config line states.
     proof_status: str = "normalized"
     #: The export around the proof line -- enclosing block headers, a few
     #: lines of context, the rule block where the finding is about a rule --
@@ -664,7 +666,9 @@ class RescanVerification(BaseModel):
     finding_id: str
     title: str
     severity: Severity
-    status: str  # still_present | resolved
+    #: ``not_verified``: a rule-usage finding the rescan could not check
+    #: because no hit-count export was supplied with it.
+    status: str  # still_present | resolved | not_verified
     fingerprint: str | None = None
 
 

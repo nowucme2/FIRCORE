@@ -872,6 +872,16 @@ elements.checklistFile.addEventListener("change", () => {
   elements.checklistFileName.textContent = file ? file.name : "No checklist file selected";
 });
 
+elements.usageFile?.addEventListener("change", () => {
+  const file = elements.usageFile.files[0];
+  elements.usageFileName.textContent = file ? file.name : "No hit-count export selected";
+});
+
+elements.rescanUsageFile?.addEventListener("change", () => {
+  const file = elements.rescanUsageFile.files[0];
+  elements.rescanUsageFileName.textContent = file ? file.name : "Needed to verify rule-usage findings";
+});
+
 elements.reviewButton.addEventListener("click", runReview);
 
 elements.createFolderButton.addEventListener("click", createStorageFolder);

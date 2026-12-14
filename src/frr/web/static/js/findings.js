@@ -249,7 +249,7 @@ function renderFindingControls(findings) {
 function renderFilteredFindings() {
   const findings = filteredFindings();
   const verifications = state.result?.rescan_verifications || [];
-  const verificationTable = verifications.length ? `<section class="coverage-card"><h3>Original vulnerability verification</h3><div class="table-scroll"><table><thead><tr><th>Original vulnerability</th><th>Severity</th><th>Verification</th></tr></thead><tbody>${verifications.map((item) => `<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.severity)}</td><td><span class="status-badge">${item.status === "resolved" ? "RESOLVED" : "STILL PRESENT"}</span></td></tr>`).join("")}</tbody></table></div><p class="muted-text">Only findings from the selected original scan are included. New findings detected during analysis are excluded from this rescan.</p></section>` : "";
+  const verificationTable = verifications.length ? `<section class="coverage-card"><h3>Original vulnerability verification</h3><div class="table-scroll"><table><thead><tr><th>Original vulnerability</th><th>Severity</th><th>Verification</th></tr></thead><tbody>${verifications.map((item) => `<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(item.severity)}</td><td><span class="status-badge">${item.status === "resolved" ? "RESOLVED" : item.status === "not_verified" ? "NOT VERIFIED" : "STILL PRESENT"}</span></td></tr>`).join("")}</tbody></table></div><p class="muted-text">Only findings from the selected original scan are included. New findings detected during analysis are excluded from this rescan.</p></section>` : "";
   if (!state.result?.findings?.length) {
     elements.findingsList.innerHTML = verificationTable || '<p class="muted-text">No findings generated.</p>';
     return;
@@ -659,6 +659,8 @@ function renderEvidenceList(finding) {
           ? "This evidence concerns a setting absent from the export; there is no configuration line to display."
           : item.proof_status === "derived"
           ? "This evidence is derived from configuration analysis; no single configuration line was saved."
+          : item.proof_status === "usage_export"
+          ? "From the rule-usage (hit-count) export supplied with the configuration, not from the configuration itself."
           : "No configuration lines were saved for this evidence. Rescan the original file to regenerate its evidence.";
         return `${normalized}<p class="muted-text">${note}</p>`;
       }

@@ -46,6 +46,9 @@ _SUBJECT_BY_PREFIX = {
     "FRR-BANNER": "banner",
     "FRR-VPN": "vpn",
     "FRR-ROUTE": "route",
+    # Rule usage (hit counts): the change is to disable or delete a rule after
+    # its owner confirms, which no pasted command should do on its own.
+    "FRR-USAGE": None,
     # Exact ids, where the family's block would state the wrong change. A
     # control mapped to ``None`` deliberately publishes no commands: the
     # module's rule is that a wrong command is worse than none, because

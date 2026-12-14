@@ -415,6 +415,24 @@ function renderInventory(inventory, contexts = []) {
   const combined = combineInventory(visibleContexts);
   const policyIdWord = RULE_NUMBER_WORD[state.result?.vendor] || null;
   const anySchedule = combined.security_policies.some((item) => !ALWAYS_SCHEDULES.has(String(item.schedule || "").trim().toLowerCase()));
+  // Hit counts appear only where a rule-usage export was supplied.
+  const usageContexts = visibleContexts.filter((context) => context.rule_usage);
+  const anyUsage = usageContexts.length > 0;
+  // One fact per row: the notes are paragraphs, and as columns of one row
+  // they made a row 600px tall on a phone.
+  const usageRows = usageContexts.flatMap((context) => {
+    const summary = context.rule_usage;
+    const name = context.context_name || context.device_name || "Default";
+    return [
+      [name, "Export", summary.source_format + (summary.source_filename ? ` (${summary.source_filename})` : "")],
+      [name, "Counter period", summary.window_days != null ? `${summary.window_days} days, from ${summary.window_basis}` : "Per rule where the export states it, otherwise not stated"],
+      [name, "Taken", `${(summary.captured_at || "").slice(0, 10)} (${summary.captured_basis || "unknown"})`],
+      [name, "Rules with hit counts", `${summary.matched_rules} of ${summary.matched_rules + summary.rules_without_data}`],
+      [name, "Rules with no hits", String(summary.zero_hit_rules)],
+      ...(summary.unmatched_count ? [[name, "Rows matching no rule", `${summary.unmatched_count}, e.g. ${summary.unmatched_rows.slice(0, 3).join(" | ")}`]] : []),
+      ...(summary.notes || []).filter((note) => !note.startsWith("Read from")).map((note) => [name, "Note", note]),
+    ];
+  });
 
   const sections = [
     {
@@ -514,10 +532,22 @@ function renderInventory(inventory, contexts = []) {
         item.services.join(", ") || "Any",
         ...(anySchedule ? [ruleSchedule(item, visibleContexts.find((c) => (c.context_name || c.device_name || "Default") === item.context))?.text || "Always"] : []),
         item.logging_enabled ? "Enabled" : "Disabled",
+        ...(anyUsage ? [
+          item.usage ? item.usage.hits.toLocaleString() : "No data",
+          item.usage?.last_hit ? item.usage.last_hit.slice(0, 10) : (item.usage ? (item.usage.hits ? "Not stated" : "Never") : ""),
+          item.usage?.window_days != null ? `${item.usage.window_days} days` : (item.usage ? "Unknown" : ""),
+        ] : []),
       ]),
-      headers: ["Context", "#", ...(policyIdWord ? [policyIdWord === "ID" ? "Policy ID" : policyIdWord === "seq" ? "Seq" : "Line"] : []), "Name", "Rulebase", "Interface", "Direction", "Action", "Sources", "Destinations", "Services", ...(anySchedule ? ["Schedule"] : []), "Logging"],
+      headers: ["Context", "#", ...(policyIdWord ? [policyIdWord === "ID" ? "Policy ID" : policyIdWord === "seq" ? "Seq" : "Line"] : []), "Name", "Rulebase", "Interface", "Direction", "Action", "Sources", "Destinations", "Services", ...(anySchedule ? ["Schedule"] : []), "Logging", ...(anyUsage ? ["Hits", "Last hit", "Counter period"] : [])],
       tags: ["context", null, ...(policyIdWord ? [null] : []), "rule", null, "iface", null, null, "endpoint:list", "endpoint:list", "svc:list"],
     },
+    ...(anyUsage ? [{
+      title: "Rule usage",
+      count: usageRows.length,
+      rows: usageRows,
+      headers: ["Context", "Item", "Value"],
+      tags: ["context"],
+    }] : []),
     {
       title: "NAT policies",
       count: combined.nat_policies.length,
@@ -577,6 +607,7 @@ function renderInventory(inventory, contexts = []) {
     ["VLAN interfaces", combined.interfaces.filter((item) => item.vlan_id != null).length, "interfaces"],
     ["Zones", combined.zones.length, "zones"],
     ["Policies", combined.security_policies.length, "security-policies"],
+    ...(anyUsage ? [["Rules with no hits", usageContexts.reduce((total, context) => total + (context.rule_usage.zero_hit_rules || 0), 0), "rule-usage"]] : []),
     ["Routes", combined.routes.length, "routes"],
     ["Coverage automated", state.result?.coverage_matrix?.status_counts?.automated || 0, "coverage-matrix"],
     ["Coverage partial", state.result?.coverage_matrix?.status_counts?.partial || 0, "coverage-matrix"],

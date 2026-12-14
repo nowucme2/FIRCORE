@@ -86,6 +86,38 @@ def unnamed_target(vendor) -> str:
     return VENDOR_NAMES.get(str(getattr(vendor, "value", vendor) or ""), "Unknown")
 
 
+def rule_usage_line(result: ReviewResult) -> str:
+    """What the rule-usage export covered, or that none was supplied."""
+    summaries = [context.rule_usage for context in result.inventory_contexts if context.rule_usage]
+    if not summaries:
+        return (
+            "not supplied. The review reads the configuration only, so allow rules that are never or no "
+            "longer used are not reported; rules that can never match are found from rule order. Supply "
+            "the device's hit-count export with the configuration to add them."
+        )
+    first = summaries[0]
+    matched = sum(summary.matched_rules for summary in summaries)
+    rules = matched + sum(summary.rules_without_data for summary in summaries)
+    zero = sum(summary.zero_hit_rules for summary in summaries)
+    source = first.source_format + (f" ({first.source_filename})" if first.source_filename else "")
+    period = (
+        f"counter period {first.window_days} days, from {first.window_basis}"
+        if first.window_days is not None
+        else "counter period per rule where the export states it, otherwise unknown"
+    )
+    taken = f"taken {(first.captured_at or '')[:10]} ({first.captured_basis})" if first.captured_at else ""
+    parts = [
+        f"supplied, {source}",
+        period,
+        taken,
+        f"hit counts applied to {matched} of {rules} rules, {zero} with no hits",
+    ]
+    if first.unmatched_count:
+        parts.append(f"{first.unmatched_count} usage rows matched no rule in this configuration")
+    notes = " ".join(dict.fromkeys(note for summary in summaries for note in summary.notes if not note.startswith("Read from")))
+    return "; ".join(part for part in parts if part) + "." + (f" {notes}" if notes else "")
+
+
 class ReportGenerator:
     #: How many instances of one control a report renders in full.
     #:
@@ -190,9 +222,12 @@ class ReportGenerator:
                 [[item.title, item.severity.value, item.status.replace("_", " ").upper()] for item in result.rescan_verifications],
                 [5200, 1400, 2760],
             )
+            unverified = sum(item.status == "not_verified" for item in result.rescan_verifications)
             document.add_paragraph(
                 f"Original findings: {len(result.rescan_verifications)}; resolved: {resolved}; "
-                f"still present: {len(result.rescan_verifications) - resolved}."
+                f"still present: {len(result.rescan_verifications) - resolved - unverified}"
+                + (f"; not verified (no rule-usage export with the rescan): {unverified}" if unverified else "")
+                + "."
             )
         self._add_table(
             document,
@@ -329,6 +364,7 @@ class ReportGenerator:
             if reach else "NAT and route reachability: no paths were traced.",
             style="List Bullet",
         )
+        document.add_paragraph(f"Rule usage (hit counts): {data['rule_usage']}", style="List Bullet")
         for note in [*result.policy_conflict_summary.not_analysed, *result.reachability_summary.not_analysed]:
             document.add_paragraph(f"Not assessed: {note}", style="List Bullet")
 
@@ -612,6 +648,8 @@ class ReportGenerator:
             return "Not configured in the export."
         if evidence.proof_status == "derived":
             return "Computed across several statements."
+        if evidence.proof_status == "usage_export":
+            return "From the rule-usage (hit-count) export."
         return ""
 
     def _docx_finding_group(self, document: Document, group: dict, result: ReviewResult) -> None:
@@ -1290,6 +1328,7 @@ class ReportGenerator:
             "reachability_groups": self._reachability_groups(result.reachability_summary),
             "testcase_rows": testcase_rows,
             "flow_assessment": self._flow_assessment_data(result),
+            "rule_usage": rule_usage_line(result),
             "device_finding_rows": self._device_finding_rows(result),
             "remediation_rows": self._remediation_rows(result, sorted_findings),
             "risk_summary": self._risk_rows(result),

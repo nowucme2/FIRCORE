@@ -127,6 +127,56 @@ class PolicyInspection(BaseModel):
     comment: str | None = None
 
 
+class RuleUsage(BaseModel):
+    """How often the device matched this rule, from a hit-count export.
+
+    A configuration never records this: it comes from a second file the
+    consultant collects from the live device (``show access-list``, ``show
+    rule-hit-count``, ``diagnose firewall iprope show``...).  A count means
+    nothing without the period it covers -- counters reset on reboot, failover
+    and ``clear`` -- so the period and how it was established travel with it.
+    """
+
+    hits: int
+    #: ISO-8601 dates as the export states them, where it does.
+    last_hit: str | None = None
+    first_hit: str | None = None
+    #: When this rule's counter started: its last reset or creation (PAN-OS),
+    #: the device's boot time (uptime), or the date the consultant entered.
+    counter_since: str | None = None
+    #: Days the counter covers, up to the time the export was taken.
+    window_days: int | None = None
+    #: How ``window_days`` was established, in words for the evidence.
+    window_basis: str | None = None
+    #: The usage row as the export printed it.
+    source_line: str | None = None
+    #: How the row was tied to the rule: ``uid``, ``name``, ``acl text``, ``id``.
+    matched_by: str | None = None
+
+
+class RuleUsageSummary(BaseModel):
+    """What the supplied rule-usage export covered, for one context."""
+
+    source_format: str
+    source_filename: str | None = None
+    #: When the export was taken (ISO), and what said so.
+    captured_at: str | None = None
+    captured_basis: str | None = None
+    #: The device-wide counter period, where one applies to every rule.
+    window_days: int | None = None
+    window_basis: str | None = None
+    rows: int = 0
+    matched_rows: int = 0
+    matched_rules: int = 0
+    #: Rules in this context that no usage row named.
+    rules_without_data: int = 0
+    #: Usage rows that named no rule in the configuration (sample).
+    unmatched_rows: list[str] = Field(default_factory=list)
+    unmatched_count: int = 0
+    zero_hit_rules: int = 0
+    notes: list[str] = Field(default_factory=list)
+
+
 class SecurityPolicy(BaseModel):
     id: str
     name: str
@@ -208,6 +258,8 @@ class SecurityPolicy(BaseModel):
     #: `<description>`, ASA `remark`): where a rule's business reason is kept.
     #: ``None`` where the platform's export has nowhere to put one.
     description: str | None = None
+    #: Hit count and last use, where a rule-usage export was supplied.
+    usage: RuleUsage | None = None
 
     def order_key(self) -> tuple[bool, int]:
         """Sort key for the order the device evaluates rules in."""
@@ -623,6 +675,8 @@ class CommonFirewallModel(BaseModel):
     certificates: list[Certificate] = Field(default_factory=list)
     high_availability: HighAvailability = Field(default_factory=HighAvailability)
     hardening: HardeningSettings = Field(default_factory=HardeningSettings)
+    #: Present when a rule-usage (hit-count) export was supplied with the config.
+    rule_usage: RuleUsageSummary | None = None
 
 
 class ParsedFirewallInventory(BaseModel):

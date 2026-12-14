@@ -23,6 +23,7 @@ from frr.application.review_service import ConfigurationParseError, ReviewServic
 from frr.application.scan_registry import ScanRegistry
 from frr.core.config import settings
 from frr.domain.findings import RescanVerification
+from frr.infrastructure.usage import UsageExport, UsageFileError, parse_usage_export
 
 router = APIRouter()
 
@@ -46,6 +47,8 @@ async def review_upload(
     storage_folder: str = Form("default"),
     review_name: str = Form(""),
     client: str = Form(""),
+    usage_file: UploadFile | None = File(None),
+    usage_window_days: str = Form(""),
     user: dict = Depends(require_user),
 ) -> ReviewResponse:
     content = await file.read()
@@ -89,15 +92,23 @@ async def review_upload(
             warnings.append(f"Custom checklist ignored: {exc}")
         except FileStorageError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    usage, usage_name = await _read_usage_file(
+        usage_file, storage, storage_folder, friendly_name, timestamp_prefix, stored_files, warnings
+    )
+    window_days = _window_days(usage_window_days, warnings)
     registry = ScanRegistry()
     scan_id = registry.start(user["sub"], user["role"], client_name, stored_files[0].filename)
+    service = ReviewService()
     try:
         # A scan is CPU work that can run for minutes on a large export; on the
         # event loop it would stall every other request, dashboards included.
         result = await run_in_threadpool(
-            ReviewService().review_config,
+            service.review_config,
             content.decode("utf-8", errors="replace"),
             custom_checklist="\n".join(part for part in checklist_parts if part),
+            usage=usage,
+            usage_filename=usage_name,
+            usage_window_days=window_days,
         )
     except ConfigurationParseError as exc:
         registry.fail(scan_id, str(exc))
@@ -115,6 +126,8 @@ async def review_upload(
     )
     registry.complete(scan_id, history_item.id, result)
     AuditLog().record(user["sub"], "review.scan", history_item.id)
+    warnings.extend(service.warnings)
+    warnings.extend(_usage_notes(result))
     return ReviewResponse(
         result=result,
         stored_files=[StoredFileResponse(**item.__dict__) for item in stored_files],
@@ -129,6 +142,8 @@ async def review_rescan(
     baseline_review_id: str = Form(...),
     storage_folder: str = Form("default"),
     review_name: str = Form(""),
+    usage_file: UploadFile | None = File(None),
+    usage_window_days: str = Form(""),
     user: dict = Depends(require_user),
 ) -> ReviewResponse:
     history = ReviewHistoryStore(owner=user["sub"])
@@ -154,6 +169,12 @@ async def review_rescan(
         )
     except FileStorageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    warnings: list[str] = []
+    extra_files: list[StoredReviewFile] = []
+    usage, usage_name = await _read_usage_file(
+        usage_file, storage, storage_folder, friendly_name, timestamp_prefix, extra_files, warnings
+    )
+    window_days = _window_days(usage_window_days, warnings)
 
     # A rescan belongs to the client its baseline was run for.
     baseline_scan = ScanRegistry().find_by_review(baseline_review_id)
@@ -162,7 +183,13 @@ async def review_rescan(
     scan_id = registry.start(user["sub"], user["role"], client_name, stored.filename, review_type="rescan")
     service = ReviewService()
     try:
-        analyzed = await run_in_threadpool(service.review_config, content.decode("utf-8", errors="replace"))
+        analyzed = await run_in_threadpool(
+            service.review_config,
+            content.decode("utf-8", errors="replace"),
+            usage=usage,
+            usage_filename=usage_name,
+            usage_window_days=window_days,
+        )
     except ConfigurationParseError as exc:
         registry.fail(scan_id, str(exc))
         raise HTTPException(
@@ -176,20 +203,33 @@ async def review_rescan(
         current_by_fingerprint.setdefault(finding_fingerprint(finding), []).append(finding)
     matched_current = {}
     verifications = []
+    usage_supplied = usage is not None and not service.warnings
+    unverified_usage = 0
     for finding in baseline.result.findings:
         fingerprint = finding_fingerprint(finding)
         candidates = current_by_fingerprint.get(fingerprint, [])
         current = candidates.pop(0) if candidates else None
         if current is not None:
             matched_current[finding.id] = current
+        verdict = "still_present" if current is not None else "resolved"
+        if current is None and "FRR-USAGE-" in finding.id and not usage_supplied:
+            # A hit-count finding is absent because no hit counts were
+            # supplied this time, not because the rule was retired.
+            verdict = "not_verified"
+            unverified_usage += 1
         verifications.append(
             RescanVerification(
                 finding_id=finding.id,
                 title=finding.title,
                 severity=finding.severity,
-                status="still_present" if current is not None else "resolved",
+                status=verdict,
                 fingerprint=fingerprint,
             )
+        )
+    if unverified_usage:
+        warnings.append(
+            f"{unverified_usage} rule-usage finding(s) from the original scan were not verified: supply a "
+            "fresh hit-count export with the rescan to verify them."
         )
     still_present = list(matched_current.values())
     # Project the new analysis onto the baseline IDs. Findings discovered only in
@@ -207,7 +247,10 @@ async def review_rescan(
             "custom_checks": [],
             "compliance_summary": service.compliance_engine.summarize(still_present),
             "summary": f"Rescan verified {len(verifications)} baseline findings: "
-            f"{len(still_present)} still present and {len(verifications) - len(still_present)} resolved.",
+            f"{len(still_present)} still present and "
+            f"{len(verifications) - len(still_present) - unverified_usage} resolved"
+            + (f"; {unverified_usage} not verified (no rule-usage export supplied)" if unverified_usage else "")
+            + ".",
         }
     )
     history_item = history.save(
@@ -220,11 +263,85 @@ async def review_rescan(
     )
     registry.complete(scan_id, history_item.id, result)
     AuditLog().record(user["sub"], "review.rescan", history_item.id)
+    warnings.extend(service.warnings)
     return ReviewResponse(
         result=result,
-        stored_files=[StoredFileResponse(**stored.__dict__)],
+        stored_files=[StoredFileResponse(**item.__dict__) for item in [stored, *extra_files]],
         history_item=ReviewHistoryItemResponse(**history_item.__dict__),
+        warnings=warnings,
     )
+
+
+#: File types a hit-count export arrives as: CLI captures, CSV, JSON, XML.
+_USAGE_SUFFIXES = {".txt", ".log", ".csv", ".json", ".xml", ".out"}
+
+
+async def _read_usage_file(
+    usage_file: UploadFile | None,
+    storage: ReviewFileStorage,
+    folder: str,
+    friendly_name: str | None,
+    timestamp_prefix: str,
+    stored_files: list[StoredReviewFile],
+    warnings: list[str],
+) -> tuple[UsageExport | None, str | None]:
+    """Read the optional rule-usage (hit-count) export.
+
+    A file that cannot be read never fails the review: the configuration is
+    still reviewed, without usage data, and the reason is returned as a
+    warning.
+    """
+    if usage_file is None or not usage_file.filename:
+        return None, None
+    data = await usage_file.read()
+    if Path(usage_file.filename).suffix.lower() not in _USAGE_SUFFIXES:
+        warnings.append("Rule-usage file ignored: use a .txt, .log, .csv, .json or .xml export.")
+        return None, None
+    if len(data) > settings.max_upload_bytes:
+        warnings.append("Rule-usage file ignored: it exceeds the upload limit.")
+        return None, None
+    try:
+        export = parse_usage_export(data.decode("utf-8", errors="replace"))
+    except UsageFileError as exc:
+        warnings.append(f"Rule-usage file ignored: {exc}")
+        return None, None
+    try:
+        stored_files.append(
+            storage.save(
+                folder,
+                usage_file.filename,
+                data,
+                display_name=f"{friendly_name}-rule-usage" if friendly_name else None,
+                timestamp_prefix=timestamp_prefix,
+            )
+        )
+    except FileStorageError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return export, usage_file.filename
+
+
+def _window_days(value: str, warnings: list[str]) -> int | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    if not text.isdigit() or not 0 < int(text) <= 3650:
+        warnings.append("Counter period ignored: enter a whole number of days between 1 and 3650.")
+        return None
+    return int(text)
+
+
+def _usage_notes(result) -> list[str]:
+    """One line on how much of the usage export applied."""
+    summaries = [context.rule_usage for context in result.inventory_contexts if context.rule_usage]
+    if not summaries:
+        return []
+    matched = sum(summary.matched_rules for summary in summaries)
+    rules = matched + sum(summary.rules_without_data for summary in summaries)
+    unmatched = summaries[0].unmatched_count
+    note = f"Rule usage: hit counts applied to {matched} of {rules} rules"
+    if unmatched:
+        note += f"; {unmatched} usage row(s) matched no rule in this configuration"
+    return [note + "."]
 
 
 def storage_timestamp() -> str:

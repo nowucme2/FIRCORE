@@ -210,6 +210,19 @@
                 <small id="checklistFileName">No checklist file selected</small>
               </label>
 
+              <!-- Optional second export from the live device: how often each
+                   rule matched. Commands per vendor are under Help > Upload. -->
+              <label class="file-drop" for="usageFile" data-roles="admin consultant">
+                <input id="usageFile" type="file" accept=".txt,.log,.csv,.json,.xml,.out" />
+                <span>Rule usage (hit counts), optional</span>
+                <small id="usageFileName">No hit-count export selected</small>
+              </label>
+
+              <label data-roles="admin consultant">
+                Counter period in days (optional)
+                <input id="usageWindowDays" type="number" min="1" max="3650" inputmode="numeric" placeholder="Only if the export has no uptime, or counters were cleared" />
+              </label>
+
               <!-- Run review closes the left column. Under the configuration
                    window it would have taken height from the one pane the layout
                    exists to make large. -->
@@ -529,6 +542,11 @@
                 <span>Choose the updated device configuration</span>
                 <small id="rescanFileName">No new file selected</small>
               </label>
+              <label class="file-drop" for="rescanUsageFile">
+                <input id="rescanUsageFile" type="file" accept=".txt,.log,.csv,.json,.xml,.out" />
+                <span>Fresh rule-usage (hit-count) export, optional</span>
+                <small id="rescanUsageFileName">Needed to verify rule-usage findings</small>
+              </label>
               <label>
                 Rescan name
                 <input id="rescanName" type="text" placeholder="Example: Edge router remediation verification" />
@@ -706,6 +724,21 @@
                   <strong>Run review</strong>. The window shows the configuration with line numbers;
                   type a line number into <strong>Find</strong> to jump to it, or any text to search.
                   The custom checklist and the storage folder are optional.
+                </dd>
+                <dd data-roles="admin consultant">
+                  <strong>Rule usage (hit counts)</strong> is an optional second file from the live
+                  device. It adds each rule's hit count to the review and reports allow rules
+                  with no hits, or no hits for 90 days, and broad rules that carry very little traffic.
+                  Collect it with the configuration:
+                  ASA/FTD <code>show clock</code>, <code>show version</code> and <code>show access-list</code>;
+                  FortiGate <code>get system status</code>, <code>get system performance status</code> and
+                  <code>diagnose firewall iprope show 100004</code> (per VDOM), or the policy list exported as CSV;
+                  PAN-OS <code>show rule-hit-count vsys vsys-name &lt;vsys&gt; rule-base security rules all</code>;
+                  SRX <code>show system uptime</code> and <code>show security policies hit-count</code>;
+                  Check Point <code>mgmt_cli show access-rulebase name "&lt;layer&gt;" show-hits true --format json</code>.
+                  A count means nothing without the period it covers. Counters reset on reboot,
+                  failover and a manual clear, so enter the <strong>counter period</strong> if the
+                  export has no uptime or the counters were cleared. On an HA pair, collect from both units.
                 </dd>
                 <dd data-roles="customer">
                   Choose your firewall, router or switch configuration file, give the review a name, then
@@ -1125,17 +1158,17 @@
     <div id="findingPanelBackdrop" class="finding-panel-backdrop hidden"></div>
     <aside id="findingPanel" class="finding-panel hidden" role="dialog" aria-modal="true" aria-labelledby="findingPanelTitle"></aside>
     <!-- Classic scripts sharing one global scope, in this order; app.js wires them up. -->
-    <script src="/static/js/core.js?v=20261210-netdev" defer></script>
-    <script src="/static/js/actions.js?v=20261001-split" defer></script>
-    <script src="/static/js/findings.js?v=20261210-netdev" defer></script>
+    <script src="/static/js/core.js?v=20261214-usage" defer></script>
+    <script src="/static/js/actions.js?v=20261214-usage" defer></script>
+    <script src="/static/js/findings.js?v=20261214-usage2" defer></script>
     <script src="/static/js/library.js?v=20261001-split" defer></script>
-    <script src="/static/js/configview.js?v=20261210-netdev" defer></script>
+    <script src="/static/js/configview.js?v=20261214-usage" defer></script>
     <script src="/static/js/assistant.js?v=20261001-split" defer></script>
     <script src="/static/js/dashboard.js?v=20261210-netdev" defer></script>
     <script src="/static/js/relations.js?v=20261001-split" defer></script>
     <script src="/static/js/netmap.js?v=20261001-split" defer></script>
     <script src="/static/js/inventory.js?v=20261210-netdev" defer></script>
-    <script src="/static/app.js?v=20261001-split" defer></script>
+    <script src="/static/app.js?v=20261214-usage" defer></script>
     <script src="/static/rulereview.js?v=20260926-review" defer></script>
     <script src="/static/scanconsole.js?v=20261210-netdev" defer></script>
   </body>

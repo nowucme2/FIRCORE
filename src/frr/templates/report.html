@@ -223,6 +223,7 @@
                   {% for step in item.proof_chain %}<br><span class="small">&rarr; {% if step.line_number %}line {{ step.line_number }}: <code>{{ step.snippet }}</code> ({{ step.note }}){% else %}vendor predefined: {{ step.note }}{% endif %}</span>{% endfor %}
                 {% elif item.proof_status == "absent_from_export" %}<br><span class="proof-tag">Not configured in the export</span>
                 {% elif item.proof_status == "derived" %}<br><span class="proof-tag">Computed across several statements</span>
+                {% elif item.proof_status == "usage_export" %}<br><span class="proof-tag">From the rule-usage (hit-count) export</span>
                 {% endif %}
                 {% if not loop.last %}<br>{% endif %}
               {% endfor %}
@@ -283,7 +284,7 @@
   </div>
   <table>
     <thead><tr><th>Original Vulnerability</th><th>Severity</th><th>Latest Rescan Status</th></tr></thead>
-    <tbody>{% for item in result.rescan_verifications %}<tr><td>{{ item.title }}</td><td>{{ item.severity }}</td><td class="{% if item.status == 'resolved' %}pass{% else %}fail{% endif %}">{{ item.status | replace("_", " ") }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for item in result.rescan_verifications %}<tr><td>{{ item.title }}</td><td>{{ item.severity }}</td><td class="{% if item.status == 'resolved' %}pass{% elif item.status == 'not_verified' %}manual{% else %}fail{% endif %}">{{ item.status | replace("_", " ") }}</td></tr>{% endfor %}</tbody>
   </table>
   {% endif %}
   <div class="summary-grid">
@@ -375,6 +376,7 @@
       Failures are reported under <a href="#technical-findings">Confirmed Vulnerabilities</a>; passes are listed in the Appendix.</li>
     <li><strong>Rule ordering:</strong> {% if data.conflict_groups %}{% for group in data.conflict_groups %}{{ group.label | lower }} on {{ group.rule_count }} rule{% if group.rule_count != 1 %}s{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}, reported as findings (shadowed, contradicting and overlapping rules){% else %}no ordered conflict was confirmed{% endif %}.</li>
     <li><strong>NAT and route reachability:</strong> {% if data.reachability_groups %}{% for group in data.reachability_groups %}{{ group.label | lower }} for {{ group.count }} polic{% if group.count == 1 %}y{% else %}ies{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}. A path is confirmed only when policy, translation, routing and egress interface all correlate; a rule with no route at all is a finding{% else %}no paths were traced{% endif %}.</li>
+    <li><strong>Rule usage (hit counts):</strong> {{ data.rule_usage }}</li>
   </ul>
   {% if result.policy_conflict_summary.not_analysed %}
   <p class="notice"><strong>Not assessed in this review.</strong> Rule-ordering analysis compares every

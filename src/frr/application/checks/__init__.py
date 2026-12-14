@@ -16,6 +16,7 @@ from frr.application.checks import (  # noqa: F401  (imported to register the ch
     procedural,
     rule_logging,
     rule_scope,
+    rule_usage,
     rulebase,
     snmp,
     vpn,

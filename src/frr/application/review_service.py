@@ -27,6 +27,7 @@ from frr.application.rule_positions import (
     current_vendor,
     inactive_policy_ids,
 )
+from frr.application.rule_usage import apply_rule_usage, describe_usage
 from frr.application.topology import TopologyBuilder
 from frr.application.vulnerability_engine import VulnerabilityEngine, locate_software_version
 from frr.domain.common_model import CommonFirewallModel
@@ -43,6 +44,7 @@ from frr.domain.severity import severity_rank
 from frr.infrastructure.parsers.palo_alto.xml_config import PanoramaHierarchyError
 from frr.infrastructure.parsers.registry import ParserRegistry
 from frr.infrastructure.parsers.sonicwall.exp_config import looks_like_exp
+from frr.infrastructure.usage import UsageExport
 
 _RULE_NAME_TOKENS = re.compile(r'"([^"]+)"|<member>([^<]+)</member>|\bobject(?:-group)?\s+(\S+)')
 
@@ -729,6 +731,10 @@ class ReviewService:
         self.manual_validation_builder = manual_validation_builder or ManualValidationTaskBuilder()
         self.flow_assessment_builder = flow_assessment_builder or FlowAssessmentBuilder()
         self.rule_catalog = self.review_engine.catalog
+        #: Notes for the person who ran the review, from the last call -- a
+        #: rule-usage file that did not apply, say.  A service is made per
+        #: request, so this belongs to one review.
+        self.warnings: list[str] = []
 
     #: An assessor tool's own output, recognised so it is refused rather than
     #: reviewed.  A Nipper report and the configuration it describes sit in the
@@ -823,7 +829,11 @@ class ReviewService:
         config_text: str,
         custom_checklist: str | None = None,
         checklist_mappings: dict[str, str] | None = None,
+        usage: UsageExport | None = None,
+        usage_filename: str | None = None,
+        usage_window_days: int | None = None,
     ) -> ReviewResult:
+        self.warnings = []
         self._reject_assessor_report(config_text)
         self._reject_unsupported_platform(config_text)
         self._reject_truncated_xml(config_text)
@@ -864,6 +874,17 @@ class ReviewService:
         current_vendor.set(inventory.vendor.value)
         for context in {id(item): item for item in [*contexts, model]}.values():
             assign_positions(context)
+        if usage is not None:
+            # Before expansion, so the expanded copies the checks read carry it.
+            applied = apply_rule_usage(
+                usage,
+                inventory.vendor.value,
+                list({id(item): item for item in [*contexts, model]}.values()),
+                filename=usage_filename,
+                window_days=usage_window_days,
+            )
+            if applied.warning:
+                self.warnings.append(applied.warning)
         expanded_contexts = [self.object_expansion_engine.expanded_model(context) for context in contexts]
         reachability_summary = self.reachability_engine.build(contexts)
         policy_conflict_summary = self.policy_conflict_engine.build(expanded_contexts)
@@ -882,6 +903,8 @@ class ReviewService:
         findings.extend(self.policy_conflict_engine.findings(policy_conflict_summary, contexts))
         findings.extend(self.reachability_engine.findings(reachability_summary))
         findings.extend(self._contextualize_vulnerabilities(contexts))
+        if usage is not None:
+            self._attach_usage(findings, contexts)
         explained = [self._classify_finding(item) for item in self.ai_engine.explain(findings)]
         manual_tasks = self.manual_validation_builder.build(explained)
         self._attach_raw_proof(explained, config_text, contexts)
@@ -905,6 +928,11 @@ class ReviewService:
         )
         coverage_matrix = self.coverage_matrix_builder.build(contexts, len(custom_checks))
         analysis_coverage = self.analysis_coverage_builder.build(inventory, config_text)
+        if any(context.rule_usage for context in contexts):
+            # Supplied with this review, so no longer out of reach.
+            analysis_coverage.unsupported_capabilities = [
+                item.replace("rule hit counts, ", "") for item in analysis_coverage.unsupported_capabilities
+            ]
         object_expansion = self.object_expansion_engine.build(contexts)
         compliance_summary = self.compliance_engine.summarize(explained)
         relationship_summary = self._relationships(contexts)
@@ -1123,6 +1151,37 @@ class ReviewService:
                     ))
         return kept
 
+    def _attach_usage(self, findings: list[Finding], contexts: list[CommonFirewallModel]) -> None:
+        """Add the rule's hit count to every finding about one rule.
+
+        "Allows RDP from any source" reads differently at 18,452 hits than at
+        none: the first is live exposure, the second a rule to delete.  The
+        usage controls state it themselves.
+        """
+        policies = {
+            (context.context_name or context.device_name, policy.id): policy
+            for context in contexts
+            for policy in context.security_policies
+            if policy.usage is not None
+        }
+        if not policies:
+            return
+        for finding in findings:
+            if "FRR-USAGE-" in finding.id or not finding.evidence:
+                continue
+            location = finding.evidence[0].location
+            policy = policies.get((finding.context_name or finding.device_name, location))
+            if policy is not None:
+                first = finding.evidence[0]
+                finding.evidence.append(Evidence(
+                    location=location,
+                    detail=describe_usage(policy, named=True),
+                    proof_status="usage_export",
+                    device_name=first.device_name,
+                    context_name=first.context_name,
+                    context_type=first.context_type,
+                ))
+
     def _contextualize_vulnerabilities(self, contexts: list[CommonFirewallModel]) -> list[Finding]:
         findings: list[Finding] = []
         by_name = {
@@ -1226,7 +1285,7 @@ class ReviewService:
                     self._attach_object_chain(
                         evidence, policies[evidence.location], owners[evidence.location], objects, excerpts, finding.context_name
                     )
-                if evidence.raw_snippet:
+                if evidence.raw_snippet or evidence.proof_status == "usage_export":
                     continue
                 if evidence.location == "software_version" and self._prove_version(finding, evidence, versions):
                     continue
