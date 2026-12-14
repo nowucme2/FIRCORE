@@ -5,6 +5,24 @@ from frr.application.flow_semantics import is_negated
 from frr.domain.common_model import CommonFirewallModel, FirewallVendor
 from frr.domain.findings import Evidence, Finding
 
+#: How each switch platform states the device-wide guard, so the evidence names
+#: the command the reader would look for on their own device.
+_BPDU_GUARD_DEFAULT = {
+    FirewallVendor.CISCO_IOS: "'spanning-tree portfast bpduguard default' (IOS) or "
+    "'spanning-tree port type edge bpduguard default' (NX-OS)",
+    FirewallVendor.ARISTA_EOS: "'spanning-tree edge-port bpduguard default'",
+    FirewallVendor.HUAWEI_VRP: "'stp bpdu-protection'",
+    FirewallVendor.ARUBA: "'spanning-tree <ports> bpdu-protection' (ArubaOS-Switch) or 'spanning-tree bpdu-guard' (AOS-CX)",
+    FirewallVendor.JUNIPER_JUNOS: "'set protocols rstp bpdu-block-on-edge'",
+}
+_LOOP_GUARD_DEFAULT = {
+    FirewallVendor.CISCO_IOS: "'spanning-tree loopguard default'",
+    FirewallVendor.ARISTA_EOS: "'spanning-tree guard loop default'",
+    FirewallVendor.HUAWEI_VRP: "'stp loop-protection' on root and alternate ports",
+    FirewallVendor.ARUBA: "'loop-protect' on the edge ports",
+    FirewallVendor.JUNIPER_JUNOS: "'bpdu-timeout-action block' on the uplinks",
+}
+
 
 class TrunkNegotiationCheck(DeterministicCheck):
     id = "FRR-L2-001"
@@ -56,6 +74,10 @@ class AccessPortSecurityCheck(DeterministicCheck):
             for interface in model.interfaces
             if interface.interface_type == "switchport"
             and interface.switchport_mode != "trunk"
+            # A shut port carries nothing, and a bundle member is configured
+            # through its port-channel.
+            and interface.enabled
+            and not interface.parent_interface
             and not interface.name.lower().startswith(("port-channel", "po"))
         ]
         if not access_ports or any(port.port_security_enabled for port in access_ports):
@@ -125,9 +147,8 @@ class BpduGuardNotEnabledCheck(DeterministicCheck):
                 evidence=[
                     Evidence(
                         location="layer2.bpdu_guard_default",
-                        detail="No 'spanning-tree portfast bpduguard default' "
-                        "(IOS) or 'spanning-tree port type edge bpduguard default' "
-                        "(NX-OS), and no interface enables the guard individually.",
+                        detail=f"No {_BPDU_GUARD_DEFAULT.get(model.vendor, 'device-wide BPDU Guard default')}, "
+                        "and no interface enables the guard individually.",
                     )
                 ],
             )
@@ -196,7 +217,7 @@ class LoopGuardNotEnabledCheck(DeterministicCheck):
                 evidence=[
                     Evidence(
                         location="layer2.loop_guard_default",
-                        detail="'spanning-tree loopguard default' is not configured, so a "
+                        detail=f"{_LOOP_GUARD_DEFAULT.get(model.vendor, 'Loop guard')} is not configured, so a "
                         "unidirectional link on a blocking port can open a forwarding loop.",
                     )
                 ],
@@ -316,9 +337,14 @@ class OspfLsaLimitCheck(DeterministicCheck):
     """Nipper `TNA-ROUT-0031`."""
 
     id = "FRR-ROUTE-003"
+    _NO_LSA_LIMIT = {FirewallVendor.ARUBA}
 
     def run(self, model: CommonFirewallModel) -> list[Finding]:
         if not self.enabled or not model.ospf.enabled or model.ospf.lsa_limit is not None:
+            return []
+        # ArubaOS-Switch and AOS-CX offer no link-state database limit, so the
+        # finding would have no remediation on them.
+        if model.vendor in self._NO_LSA_LIMIT:
             return []
         instances = ", ".join(model.ospf.instances) or "OSPF"
         declared = model.ospf.lsa_limit_declared
@@ -353,10 +379,17 @@ class EnabledInterfaceWithoutZoneCheck(DeterministicCheck):
     #: finding, so reporting it turned one real Nexus export into 105 low
     #: findings that no remediation exists for.  A firewall vendor that failed
     #: to parse its zones is a different case and still reports.
-    _ZONELESS_VENDORS = {FirewallVendor.CISCO_IOS}
+    _ZONELESS_VENDORS = {
+        FirewallVendor.CISCO_IOS,
+        FirewallVendor.ARISTA_EOS,
+        FirewallVendor.HUAWEI_VRP,
+        FirewallVendor.ARUBA,
+        FirewallVendor.JUNIPER_JUNOS,
+    }
 
     def run(self, model: CommonFirewallModel) -> list[Finding]:
-        if not self.enabled or model.vendor in self._ZONELESS_VENDORS:
+        # A Huawei USG runs VRP and does have zones; only a zoneless export is exempt.
+        if not self.enabled or (model.vendor in self._ZONELESS_VENDORS and not model.zones):
             return []
         findings: list[Finding] = []
         for interface in model.interfaces:

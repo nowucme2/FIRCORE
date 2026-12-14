@@ -15,6 +15,13 @@ class FirewallVendor(StrEnum):
     SONICWALL = "sonicwall"
     PFSENSE = "pfsense"
     OPNSENSE = "opnsense"
+    #: Switch and router platforms (2026-12-10).  ``JUNIPER_JUNOS`` is Junos on
+    #: EX switches and MX/ACX routers; an SRX stays ``JUNIPER_SRX``.  ``ARUBA``
+    #: covers ArubaOS-Switch (HPE ProCurve) and AOS-CX.
+    ARISTA_EOS = "arista_eos"
+    HUAWEI_VRP = "huawei_vrp"
+    ARUBA = "aruba_switch"
+    JUNIPER_JUNOS = "juniper_junos"
     UNKNOWN = "unknown"
 
 

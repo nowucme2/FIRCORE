@@ -730,10 +730,14 @@ function endpointTag(name) {
   return entityTag(kind, name, { title: `${ENTITY_KINDS[kind].meaning}: ${name}${value && value !== name ? ` = ${value}` : ""}` });
 }
 
+/** Platforms that build switches and routers; the server says which one each export is. */
+const NETWORK_DEVICE_VENDORS = new Set(["cisco_ios", "arista_eos", "huawei_vrp", "aruba_switch", "juniper_junos"]);
+
 function deviceKindOf(vendor, explicit) {
   if (explicit && ENTITY_KINDS[explicit]) return explicit;
   if (!vendor) return "device";
-  return vendor === "cisco_ios" ? "device" : "firewall";
+  if (vendor === "aruba_switch") return "switch";
+  return NETWORK_DEVICE_VENDORS.has(vendor) ? "device" : "firewall";
 }
 
 /** Whether a finding's target names the device or one of its virtual contexts. */

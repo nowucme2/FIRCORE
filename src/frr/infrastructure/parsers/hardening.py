@@ -826,7 +826,18 @@ def _panos_vendor_items(lines: list[str], config_text: str, settings: HardeningS
         )
 
 
+from frr.infrastructure.parsers.arista_eos.hardening import read_arista  # noqa: E402
+from frr.infrastructure.parsers.aruba.hardening import read_aruba  # noqa: E402
+from frr.infrastructure.parsers.huawei_vrp.hardening import read_huawei  # noqa: E402
+from frr.infrastructure.parsers.juniper_junos.hardening import read_junos  # noqa: E402
+from frr.infrastructure.parsers.network_hardening import read_ios  # noqa: E402
+
 _READERS = {
+    FirewallVendor.CISCO_IOS: read_ios,
+    FirewallVendor.ARISTA_EOS: read_arista,
+    FirewallVendor.HUAWEI_VRP: read_huawei,
+    FirewallVendor.ARUBA: read_aruba,
+    FirewallVendor.JUNIPER_JUNOS: read_junos,
     FirewallVendor.FORTINET: _read_fortios,
     FirewallVendor.CISCO_ASA: _read_asa,
     FirewallVendor.PALO_ALTO: _read_panos,

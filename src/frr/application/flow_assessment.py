@@ -195,7 +195,10 @@ def category_match(policy: SecurityPolicy, category: ServiceCategory) -> _Match 
                     ranges.append(shape.raw)
             else:
                 hit |= found
-        for token in sorted(shape.names & category.names):
+        # ``SMTP(S)`` names the encrypted variant; without a port to read, the
+        # name is all there is, and it does not say clear text.
+        secure_name = bool(shape.names & category.secure_markers)
+        for token in sorted(shape.names & category.names) if not secure_name else ():
             # The object name is all the export gives when it never defined the
             # service, so there is no port to state alongside it.
             hit.add(token if token == shape.raw.strip().lower() else f"{token} (service {shape.raw})")

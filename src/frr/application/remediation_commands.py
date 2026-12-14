@@ -90,6 +90,27 @@ _SUBJECT_BY_PREFIX = {
     "FRR-POLICY-028": "web-app-control",
     "FRR-POLICY-029": "app-any",
     "FRR-POLICY-030": "app-default",
+    # Switch / router controls (2026-12-10).
+    "FRR-L2-008": "dhcp-snooping",
+    "FRR-L2-009": "arp-inspection",
+    "FRR-L2-010": "storm-control",
+    "FRR-L2-011": "vtp",
+    "FRR-L2-012": "native-vlan",
+    "FRR-L2-013": "access-vlan",
+    "FRR-L2-014": "trunk-allowed",
+    "FRR-L2-015": "ip-source-guard",
+    "FRR-ROUTE-005": "bgp-max-prefix",
+    "FRR-ROUTE-006": "bgp-inbound-filter",
+    "FRR-ROUTE-007": "passive-interface",
+    "FRR-SERVICE-007": "source-route",
+    "FRR-SERVICE-008": "legacy-services",
+    "FRR-INTF-005": "icmp-redirects",
+    "FRR-INTF-006": "directed-broadcast",
+    "FRR-INTF-007": "proxy-arp-routed",
+    "FRR-MGMT-013": "copp",
+    "FRR-MGMT-014": "tcp-keepalives",
+    "FRR-AUTH-013": "enable-secret",
+    "FRR-AUTH-014": "password-encryption",
     # Tier 3 manual items: the commands that settle them are in the assessor
     # task (manual_validation.py); there is no configuration change to publish.
     "FRR-REVIEW": None,
@@ -727,6 +748,10 @@ _VENDOR_LABEL = {
     FirewallVendor.PFSENSE: "pfSense / OPNsense",
     FirewallVendor.OPNSENSE: "pfSense / OPNsense",
     FirewallVendor.JUNIPER_SRX: "Juniper SRX",
+    FirewallVendor.ARISTA_EOS: "Arista EOS",
+    FirewallVendor.HUAWEI_VRP: "Huawei VRP",
+    FirewallVendor.ARUBA: "Aruba / HPE switch",
+    FirewallVendor.JUNIPER_JUNOS: "Juniper Junos (EX/MX)",
 }
 
 
@@ -780,3 +805,310 @@ def commands_for(control_id: str, vendor: str) -> tuple[str, list[str]] | None:
     if not lines:
         return None
     return f"{guide.intro} ({label})", lines
+
+
+# --------------------------------------------------------------------------- #
+# Switch and router platforms (2026-12-10)
+
+_IOS = "Cisco IOS / NX-OS"
+
+#: subject -> (intro for a subject new here, or None to extend an existing
+#: guide; vendor label -> commands).  Commands are where to make the change on
+#: each platform; the angle-bracket values are the engineer's to fill in.
+NETWORK_DEVICE_COMMANDS: dict[str, tuple[str | None, dict[str, list[str]]]] = {
+    "dhcp-snooping": ("DHCP snooping is enabled globally and per VLAN; uplinks to the DHCP servers are trusted.", {
+        _IOS: ["ip dhcp snooping", "ip dhcp snooping vlan <user-vlans>", "no ip dhcp snooping information option",
+               "interface <uplink>", "    ip dhcp snooping trust", "interface range <access-ports>",
+               "    ip dhcp snooping limit rate 15"],
+    }),
+    "arp-inspection": ("Dynamic ARP Inspection is enabled per VLAN on top of DHCP snooping.", {
+        _IOS: ["ip arp inspection vlan <user-vlans>", "interface <uplink>", "    ip arp inspection trust",
+               "arp access-list STATIC-HOSTS", "    permit ip host <ip> mac host <mac>",
+               "ip arp inspection filter STATIC-HOSTS vlan <vlan>"],
+    }),
+    "storm-control": ("Storm control is set on each access port.", {
+        _IOS: ["interface range <access-ports>", "    storm-control broadcast level 1.00",
+               "    storm-control multicast level 2.00", "    storm-control action trap"],
+    }),
+    "vtp": ("VTP is set per switch.", {
+        _IOS: ["vtp mode transparent", "! or, where VTP is required:", "vtp version 3", "vtp password <secret> hidden",
+               "vtp primary vlan  (exec mode, on the one primary server)"],
+    }),
+    "native-vlan": ("The native VLAN is set on both ends of each trunk.", {
+        _IOS: ["vlan <unused-id>", "    name NATIVE-UNUSED", "interface <trunk>", "    switchport trunk native vlan <unused-id>",
+               "! or tag the native VLAN on every trunk:", "vlan dot1q tag native"],
+    }),
+    "access-vlan": ("Each access port is assigned to its VLAN; unused ports are parked and shut.", {
+        _IOS: ["interface <port>", "    switchport access vlan <vlan>", "! unused ports:", "interface range <unused-ports>",
+               "    switchport access vlan <parking-vlan>", "    shutdown"],
+    }),
+    "trunk-allowed": ("Each trunk carries only the VLANs it needs.", {
+        _IOS: ["interface <trunk>", "    switchport trunk allowed vlan <vlan-list>"],
+    }),
+    "ip-source-guard": ("IP Source Guard is enabled per access port on top of DHCP snooping.", {
+        _IOS: ["interface range <access-ports>", "    ip verify source", "ip source binding <mac> vlan <vlan> <ip> interface <port>"],
+    }),
+    "bgp-max-prefix": ("A prefix limit is set per BGP neighbor.", {
+        _IOS: ["router bgp <asn>", "    address-family ipv4 unicast", "    neighbor <ip> maximum-prefix <limit> 80 restart 15"],
+    }),
+    "bgp-inbound-filter": ("Routes accepted from a BGP neighbor are filtered inbound.", {
+        _IOS: ["ip prefix-list <PEER>-IN seq 10 permit <prefix>/<len> le <max>", "ip prefix-list <PEER>-IN seq 1000 deny 0.0.0.0/0 le 32",
+               "router bgp <asn>", "    address-family ipv4 unicast", "    neighbor <ip> prefix-list <PEER>-IN in",
+               "clear ip bgp <ip> soft in"],
+    }),
+    "passive-interface": ("The routing process is passive by default and active only towards routers.", {
+        _IOS: ["router ospf <id>", "    passive-interface default", "    no passive-interface <router-facing-if>"],
+    }),
+    "source-route": ("Source routing is a global setting.", {_IOS: ["no ip source-route"]}),
+    "legacy-services": ("Legacy services are global settings.", {
+        _IOS: ["no service tcp-small-servers", "no service udp-small-servers", "no ip finger", "no service pad",
+               "no ip bootp server", "no ip identd", "no service config", "no boot network"],
+    }),
+    "icmp-redirects": ("ICMP redirects are turned off per layer-3 interface.", {
+        _IOS: ["interface <name>", "    no ip redirects", "    no ipv6 redirects"],
+    }),
+    "directed-broadcast": ("Directed broadcast forwarding is turned off per interface.", {
+        _IOS: ["interface <name>", "    no ip directed-broadcast"],
+    }),
+    "proxy-arp-routed": ("Proxy ARP is turned off per layer-3 interface.", {
+        _IOS: ["interface <name>", "    no ip proxy-arp", "! IOS-XE, all interfaces at once:", "ip arp proxy disable"],
+    }),
+    "copp": ("Traffic to the CPU is classified and rate-limited by a control-plane policy.", {
+        _IOS: ["class-map match-any COPP-MGMT", "    match access-group name COPP-MGMT-ACL", "policy-map COPP",
+               "    class COPP-MGMT", "        police 512000 conform-action transmit exceed-action drop",
+               "    class class-default", "        police 256000 conform-action transmit exceed-action drop",
+               "control-plane", "    service-policy input COPP", "! NX-OS:", "copp profile strict"],
+    }),
+    "tcp-keepalives": ("TCP keepalives are global settings.", {
+        _IOS: ["service tcp-keepalives-in", "service tcp-keepalives-out"],
+    }),
+    "enable-secret": ("The privileged password is a global setting.", {
+        _IOS: ["enable algorithm-type scrypt secret <new-password>", "no enable password"],
+    }),
+    "password-encryption": ("Password encryption is a global service setting.", {
+        _IOS: ["service password-encryption", "username <name> algorithm-type scrypt secret <password>"],
+    }),
+    # Existing subjects, extended with the switch/router platforms.
+    "routing-auth": (None, {
+        _IOS: ["interface <name>", "    ip ospf authentication message-digest", "    ip ospf message-digest-key 1 md5 <key>",
+               "router bgp <asn>", "    neighbor <ip> password <key>", "interface <name>",
+               "    standby <group> authentication md5 key-string <key>"],
+    }),
+    "admin-crypto": (None, {_IOS: ["ip ssh version 2", "crypto key generate rsa modulus 3072"]}),
+    "aaa-accounting": (None, {
+        _IOS: ["aaa accounting commands 15 default start-stop group tacacs+",
+               "aaa authorization commands 15 default group tacacs+ local", "aaa authorization config-commands"],
+    }),
+    "log-identity": (None, {
+        _IOS: ["service timestamps log datetime msec localtime show-timezone", "logging origin-id hostname"],
+    }),
+}
+
+
+def _add_platform(label: str, commands: dict[str, list[str]]) -> None:
+    """Add one platform's commands to the subjects above (and to existing guides)."""
+    for subject, lines in commands.items():
+        NETWORK_DEVICE_COMMANDS.setdefault(subject, (None, {}))[1][label] = lines
+
+
+_add_platform("Juniper Junos (EX/MX)", {
+    "dhcp-snooping": ["set vlans <V> forwarding-options dhcp-security",
+                      "set vlans <V> forwarding-options dhcp-security group TRUSTED overrides trusted interface <uplink>.0"],
+    "arp-inspection": ["set vlans <V> forwarding-options dhcp-security arp-inspection"],
+    "storm-control": ["set forwarding-options storm-control-profiles SC all bandwidth-percentage 5",
+                      "set interfaces <port> unit 0 family ethernet-switching storm-control SC"],
+    "vtp": ["delete protocols mvrp", "delete protocols gvrp"],
+    "native-vlan": ["delete interfaces <trunk> native-vlan-id", "set interfaces <trunk> native-vlan-id <unused-vlan>"],
+    "access-vlan": ["set interfaces <port> unit 0 family ethernet-switching vlan members <vlan>"],
+    "trunk-allowed": ["delete interfaces <trunk> unit 0 family ethernet-switching vlan members all",
+                      "set interfaces <trunk> unit 0 family ethernet-switching vlan members [ <v1> <v2> ]"],
+    "ip-source-guard": ["set vlans <V> forwarding-options dhcp-security ip-source-guard"],
+    "bgp-max-prefix": ["set protocols bgp group <G> neighbor <N> family inet unicast prefix-limit maximum <n> teardown 90"],
+    "bgp-inbound-filter": ["set policy-options policy-statement <PEER>-IN term OK from route-filter <prefix> orlonger",
+                           "set policy-options policy-statement <PEER>-IN term OK then accept",
+                           "set policy-options policy-statement <PEER>-IN then reject",
+                           "set protocols bgp group <G> import <PEER>-IN"],
+    "passive-interface": ["set protocols ospf area <A> interface all passive", "set protocols ospf area <A> interface <transit-if>"],
+    "source-route": ["delete chassis source-route"],
+    "legacy-services": ["delete system services finger"],
+    "icmp-redirects": ["set system no-redirects", "set interfaces <if> unit <u> family inet no-redirects"],
+    "directed-broadcast": ["delete interfaces <if> unit <u> family inet targeted-broadcast"],
+    "proxy-arp-routed": ["delete interfaces <if> unit <u> proxy-arp"],
+    "copp": ["set firewall family inet filter PROTECT-RE term <name> from source-prefix-list <list>",
+             "set firewall family inet filter PROTECT-RE term <name> then accept",
+             "set firewall family inet filter PROTECT-RE term DEFAULT then discard",
+             "set interfaces lo0 unit 0 family inet filter input PROTECT-RE"],
+    "enable-secret": ["set system login password format sha512", "set system root-authentication plain-text-password"],
+    "routing-auth": ["set protocols ospf area <A> interface <if> authentication md5 1 key <key>",
+                     "set protocols bgp group <G> authentication-key <key>",
+                     "set interfaces <if> unit <u> family inet address <a> vrrp-group <g> authentication-type md5",
+                     "set interfaces <if> unit <u> family inet address <a> vrrp-group <g> authentication-key <key>"],
+    "admin-crypto": ["set system services ssh protocol-version v2", "set system services ssh ciphers [ aes256-ctr aes128-ctr ]"],
+    "aaa-accounting": ["set system accounting events [ login change-log interactive-commands ]",
+                       "set system accounting destination tacplus"],
+    "log-identity": ["set system syslog time-format year millisecond"],
+    "switchport": ["set protocols rstp interface <port> edge", "set protocols rstp bpdu-block-on-edge",
+                   "set protocols rstp interface <uplink> no-root-port", "set switch-options interface <port>.0 interface-mac-limit 5"],
+    "snmp": ["set snmp v3 usm local-engine user <u> authentication-sha256 authentication-password <p>",
+             "set snmp v3 usm local-engine user <u> privacy-aes128 privacy-password <p>", "delete snmp community <c>"],
+    "ntp": ["set system ntp authentication-key 1 type sha256 value <k>", "set system ntp trusted-key 1",
+            "set system ntp server <ip> key 1"],
+    "banner": ['set system login message "<text>"', 'set system login announcement "<text>"'],
+    "admin-session": ["set system login class <C> idle-timeout 10", "set system login user <u> class <C>"],
+    "management": ["delete system services telnet", "delete system services web-management http",
+                   "set system services ssh protocol-version v2"],
+    "aaa": ["set system tacplus-server <ip> secret <s>", "set system authentication-order [ tacplus password ]"],
+    "route": ["set routing-options static route <prefix> next-hop <ip>"],
+})
+
+
+_add_platform("Arista EOS", {
+    "storm-control": ["interface <EthernetX>", "    storm-control broadcast level 1", "    storm-control multicast level 1"],
+    "native-vlan": ["interface <EthernetX>", "    switchport trunk native vlan <unused-id>", "! or tag it:",
+                    "    switchport trunk native vlan tag"],
+    "access-vlan": ["interface <EthernetX>", "    switchport access vlan <vlan>", "! or, if unused:", "    shutdown"],
+    "trunk-allowed": ["interface <EthernetX>", "    switchport trunk allowed vlan <list>"],
+    "bgp-max-prefix": ["router bgp <asn>", "    neighbor <peer> maximum-routes <n>", "    neighbor <peer> maximum-accepted-routes <n>"],
+    "bgp-inbound-filter": ["router bgp <asn>", "    neighbor <peer> route-map <RM-IN> in",
+                           "    bgp missing-policy direction in action deny"],
+    "passive-interface": ["router ospf <id>", "    passive-interface default", "    no passive-interface <ifname>"],
+    "icmp-redirects": ["no ip icmp redirect"],
+    "directed-broadcast": ["interface <name>", "    no ip directed-broadcast"],
+    "proxy-arp-routed": ["interface <name>", "    no ip proxy-arp"],
+    "copp": ["system control-plane", "    ip access-group <CP-ACL> in"],
+    "enable-secret": ["enable password <new-password>  (EOS stores it as sha512)"],
+    "routing-auth": ["router bgp <asn>", "    neighbor <peer> password <key>", "interface <name>",
+                     "    ip ospf authentication message-digest", "    ip ospf message-digest-key 1 sha256 <key>",
+                     "    vrrp <id> peer authentication ietf-md5 key-string <key>"],
+    "admin-crypto": ["management ssh", "    cipher aes256-ctr aes192-ctr aes128-ctr", "management security",
+                     "    ssl profile <P>", "        tls versions 1.2"],
+    "aaa-accounting": ["aaa accounting commands all default start-stop group <TACACS>",
+                       "aaa authorization commands all default group <TACACS> local"],
+    "management": ["management telnet", "    shutdown", "management api http-commands", "    no protocol http"],
+    "switchport": ["spanning-tree edge-port bpduguard default", "spanning-tree guard loop default",
+                   "interface <EthernetX>", "    spanning-tree portfast", "    spanning-tree guard root"],
+    "snmp": ["snmp-server group NMS v3 priv read ALL", "snmp-server user nms NMS v3 auth sha256 <pw> priv aes <pw>",
+             "no snmp-server community public"],
+    "ntp": ["ntp authentication-key 1 sha1 <key>", "ntp trusted-key 1", "ntp authenticate", "ntp server vrf MGMT <ip> key 1"],
+    "banner": ["banner login", "<text>", "EOF", "banner motd", "<text>", "EOF"],
+    "admin-session": ["management ssh", "    idle-timeout 10", "management console", "    idle-timeout 10"],
+    "aaa": ["tacacs-server host <ip> vrf MGMT key <key>", "aaa group server tacacs+ TACACS", "    server <ip> vrf MGMT",
+            "aaa authentication login default group TACACS local"],
+    "route": ["ip route [vrf <V>] <prefix>/<len> <next-hop>"],
+})
+
+
+#: One label covers ArubaOS-Switch (ProCurve) and AOS-CX; each block names
+#: which form is which.  AOS-CX BGP maximum-prefix is left out: its syntax
+#: could not be confirmed, and a wrong command is worse than none.
+_add_platform("Aruba / HPE switch", {
+    "dhcp-snooping": ["! ArubaOS-Switch:", "dhcp-snooping", "dhcp-snooping vlan <ids>", "dhcp-snooping trust <uplinks>",
+                      "! AOS-CX:", "dhcpv4-snooping", "vlan <id>", "    dhcpv4-snooping", "interface <uplink>",
+                      "    dhcpv4-snooping trust"],
+    "arp-inspection": ["! ArubaOS-Switch:", "arp-protect", "arp-protect vlan <ids>", "arp-protect trust <uplinks>",
+                       "! AOS-CX:", "vlan <id>", "    arp inspection", "interface <uplink>", "    arp inspection trust"],
+    "storm-control": ["! ArubaOS-Switch:", "interface <port> broadcast-limit 5", "! AOS-CX:", "interface <port>",
+                      "    rate-limit broadcast 1000 kbps", "    rate-limit multicast 1000 kbps"],
+    "vtp": ["! ArubaOS-Switch:", "no gvrp", "! AOS-CX:", "no mvrp"],
+    "native-vlan": ["! ArubaOS-Switch:", "vlan 1", "    no untagged <trunk>", "! AOS-CX:", "interface <trunk>",
+                    "    vlan trunk native <unused-vlan>", "    ! or: vlan trunk native 1 tag"],
+    "access-vlan": ["! ArubaOS-Switch:", "vlan <id> untagged <ports>", "interface <unused-port> disable", "! AOS-CX:",
+                    "interface <port>", "    vlan access <id>"],
+    "trunk-allowed": ["! AOS-CX:", "interface <trunk>", "    no vlan trunk allowed all", "    vlan trunk allowed <ids>"],
+    "ip-source-guard": ["! ArubaOS-Switch:", "ip source-lockdown <ports>", "! AOS-CX:", "interface <port>",
+                        "    ipv4 source-lockdown"],
+    "bgp-inbound-filter": ["! AOS-CX:", "router bgp <asn>", "    address-family ipv4 unicast",
+                           "        neighbor <ip> route-map <RM-IN> in"],
+    "source-route": ["no ip source-route"],
+    "icmp-redirects": ["no ip icmp redirect"],
+    "directed-broadcast": ["no ip directed-broadcast"],
+    "proxy-arp-routed": ["! ArubaOS-Switch:", "vlan <id>", "    no ip proxy-arp", "! AOS-CX:", "interface <name>",
+                         "    no ip proxy-arp"],
+    "copp": ["! AOS-CX:", "apply copp-policy default"],
+    "enable-secret": ["! ArubaOS-Switch:", "password manager user-name <user> sha256 <password>"],
+    "password-encryption": ["! ArubaOS-Switch:", "encrypt-credentials"],
+    "routing-auth": ["! ArubaOS-Switch:", "vlan <id>", "    ip ospf <ip> md5-auth-key-chain <chain>",
+                     "! AOS-CX:", "interface <name>", "    ip ospf authentication message-digest",
+                     "    ip ospf message-digest-key 1 md5 plaintext <key>", "router bgp <asn>",
+                     "    neighbor <ip> password plaintext <key>"],
+    "aaa-accounting": ["! ArubaOS-Switch:", "aaa accounting commands stop-only tacacs", "aaa authorization commands tacacs",
+                       "! AOS-CX:", "aaa accounting all-mgmt default start-stop group <G>",
+                       "aaa authorization commands default group <G> local"],
+    "admin-crypto": ["! ArubaOS-Switch:", "ip ssh version 2", "no telnet-server", "no web-management plaintext"],
+    "management": ["! ArubaOS-Switch:", "no telnet-server", "no web-management plaintext", "web-management ssl",
+                   "ip authorized-managers <net> <mask> access manager", "! AOS-CX:",
+                   "apply access-list ip MGMT control-plane vrf <vrf>"],
+    "switchport": ["! ArubaOS-Switch:", "spanning-tree <ports> admin-edge-port", "spanning-tree <ports> bpdu-protection",
+                   "spanning-tree <uplinks> root-guard", "loop-protect <ports>",
+                   "port-security <ports> learn-mode static address-limit 1", "! AOS-CX:", "interface <port>",
+                   "    spanning-tree port-type admin-edge", "    spanning-tree bpdu-guard", "    spanning-tree root-guard",
+                   "    loop-protect"],
+    "snmp": ["! ArubaOS-Switch:", "snmpv3 enable", "snmpv3 user <u> auth sha <a> priv aes <p>", "snmpv3 only",
+             "no snmp-server community public", "! AOS-CX:",
+             "snmpv3 user <u> auth sha auth-pass plaintext <a> priv aes priv-pass plaintext <p>",
+             "no snmp-server community public"],
+    "ntp": ["ntp authentication-key 1 sha1 plaintext <k> trusted  (AOS-CX; ArubaOS-Switch: ntp authentication key-id 1 ...)",
+            "ntp server <ip> key 1"],
+    "banner": ["banner motd <delimiter><text><delimiter>", "banner exec <delimiter><text><delimiter>"],
+    "admin-session": ["! ArubaOS-Switch:", "console idle-timeout 600", "! AOS-CX:", "session-timeout 10"],
+    "aaa": ["! ArubaOS-Switch:", "tacacs-server host <ip> key <k>", "aaa authentication ssh login tacacs local",
+            "! AOS-CX:", "tacacs-server host <ip> key plaintext <k> vrf <vrf>", "aaa group server tacacs <G>",
+            "    server <ip> vrf <vrf>", "aaa authentication login default group <G> local"],
+    "route": ["! ArubaOS-Switch:", "ip route <net> <mask> <gateway>", "! AOS-CX:", "ip route <net>/<len> <gateway> [vrf <vrf>]"],
+})
+
+
+_add_platform("Huawei VRP", {
+    "dhcp-snooping": ["dhcp enable", "dhcp snooping enable", "vlan <id>", "    dhcp snooping enable",
+                      "interface <uplink>", "    dhcp snooping trusted"],
+    "arp-inspection": ["vlan <id>", "    arp anti-attack check user-bind enable"],
+    "storm-control": ["interface <port>", "    broadcast-suppression 5", "    multicast-suppression 5", "    unicast-suppression 5"],
+    "vtp": ["undo gvrp", "! VCMP, where used:", "vcmp authentication sha2-256 password <pw>", "! or: vcmp role silent"],
+    "native-vlan": ["interface <trunk>", "    port trunk pvid vlan <unused-vlan>", "    undo port trunk allow-pass vlan 1"],
+    "access-vlan": ["interface <port>", "    port link-type access", "    port default vlan <vlan>"],
+    "trunk-allowed": ["interface <trunk>", "    undo port trunk allow-pass vlan all", "    port trunk allow-pass vlan <list>"],
+    "ip-source-guard": ["vlan <id>", "    ip source check user-bind enable"],
+    "bgp-max-prefix": ["bgp <as>", "    ipv4-family unicast", "        peer <ip> route-limit <n> 80"],
+    "bgp-inbound-filter": ["ip ip-prefix <P> index 10 permit <net> <len>", "bgp <as>", "    ipv4-family unicast",
+                           "        peer <ip> ip-prefix <P> import"],
+    "passive-interface": ["ospf <n>", "    silent-interface all", "    undo silent-interface <if>"],
+    "icmp-redirects": ["undo icmp redirect send"],
+    "directed-broadcast": ["interface <if>", "    undo ip forward-broadcast"],
+    "proxy-arp-routed": ["interface <if>", "    undo arp-proxy enable"],
+    "copp": ["cpu-defend policy <P>", "    car packet-type <type> cir <kbps>", "cpu-defend-policy <P> global"],
+    "enable-secret": ["undo super password level 15", "super password level 15 irreversible-cipher <pw>"],
+    "routing-auth": ["ospf <n>", "    area <a>", "        authentication-mode hmac-sha256 <id> cipher <key>", "bgp <as>",
+                     "    peer <ip> password cipher <pw>", "interface <if>", "    vrrp vrid <n> authentication-mode md5 <key>"],
+    "log-identity": ["info-center timestamp log date"],
+    "admin-crypto": ["undo ssh server compatible-ssh1x enable", "ssh server cipher aes256_ctr aes128_ctr",
+                     "ssh server hmac sha2_256", "ssh server key-exchange dh_group16_sha512 dh_group_exchange_sha256"],
+    "aaa-accounting": ["aaa", "    recording-scheme <R>", "        recording-mode hwtacacs <T>", "    cmd recording-scheme <R>",
+                       "    authorization-scheme <A>", "        authorization-cmd 15 hwtacacs local"],
+    "switchport": ["stp bpdu-protection", "interface <port>", "    stp edged-port enable", "    stp root-protection",
+                   "    stp loop-protection", "    port-security enable"],
+    "snmp": ["snmp-agent sys-info version v3", "snmp-agent mib-view included <V> iso",
+             "snmp-agent group v3 <G> privacy read-view <V> acl <acl>", "snmp-agent usm-user v3 <U> group <G>",
+             "snmp-agent usm-user v3 <U> authentication-mode sha2-256", "snmp-agent usm-user v3 <U> privacy-mode aes256"],
+    "ntp": ["ntp-service authentication enable", "ntp-service authentication-keyid 1 authentication-mode hmac-sha256 cipher <key>",
+            "ntp-service reliable authentication-keyid 1", "ntp-service unicast-server <ip> authentication-keyid 1"],
+    "banner": ['header login information "<text>"', 'header shell information "<text>"'],
+    "admin-session": ["user-interface vty 0 4", "    idle-timeout 10 0", "user-interface con 0", "    idle-timeout 10 0"],
+    "management": ["stelnet server enable", "undo telnet server enable", "user-interface vty 0 4", "    protocol inbound ssh",
+                   "    acl 2000 inbound", "ssh server acl 2000"],
+    "aaa": ["hwtacacs-server template <T>", "    hwtacacs-server authentication <ip>", "    hwtacacs-server shared-key cipher <key>",
+            "aaa", "    authentication-scheme <A>", "        authentication-mode hwtacacs local"],
+    "route": ["ip route-static <dest> <mask> <interface> <next-hop> description <text>"],
+})
+
+
+def _merge_network_device_commands() -> None:
+    for subject, (intro, commands) in NETWORK_DEVICE_COMMANDS.items():
+        guide = GUIDES.get(subject)
+        if guide is None:
+            GUIDES[subject] = RemediationGuide(subject=subject.replace("-", " "), intro=intro or "", commands=dict(commands))
+            continue
+        for label, lines in commands.items():
+            guide.commands.setdefault(label, lines)
+
+
+_merge_network_device_commands()

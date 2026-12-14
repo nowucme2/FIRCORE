@@ -41,7 +41,8 @@ _ENCRYPTED = {
     "cldap": ("LDAP signing and sealing (CLDAP has no encrypted form; limit it to domain members)", None),
     "pop3": ("POP3S", 995),
     "imap": ("IMAPS", 993),
-    "smtp": ("SMTP with STARTTLS, or SMTPS", 465),
+    # smtp is handled apart in ``_clear_text``: tcp/25 is how mail servers
+    # deliver to each other, so "replace it with SMTPS" stops inbound mail.
     "snmp": ("SNMPv3 with authentication and privacy", None),
     "syslog": ("syslog over TLS", 6514),
     "syslog-tcp/rsh": ("syslog over TLS (tcp/6514), or SSH if this is rsh", 6514),
@@ -116,8 +117,12 @@ def _clear_text(policy: SecurityPolicy, matched: list[str]) -> str | None:
     parts = [f"{_name(policy)} allows {_join(matched)} from {source} to {destination}."]
     replacements: list[str] = []
     no_equivalent: list[str] = []
+    mail = False
     for label in matched:
         protocol = _protocol(label)
+        if protocol == "smtp":
+            mail = True
+            continue
         alternative, port = _ENCRYPTED.get(protocol, (None, None))
         if alternative is None:
             no_equivalent.append(protocol)
@@ -130,6 +135,14 @@ def _clear_text(policy: SecurityPolicy, matched: list[str]) -> str | None:
         parts.append(f"Replace {_join(replacements)}, then remove the clear-text service from this rule.")
     if no_equivalent:
         parts.append(f"{_join(sorted(set(no_equivalent)))} has no encrypted form; remove it unless it is still required.")
+    if mail:
+        parts.append(
+            "SMTP on tcp/25 is clear text unless the two mail servers negotiate STARTTLS, which the "
+            "firewall configuration cannot show. Server-to-server delivery has to stay on tcp/25, so "
+            "require TLS on the mail server (enforced TLS for partner domains) rather than removing the "
+            "port; mail clients and applications that submit mail should use tcp/587 with STARTTLS or "
+            "SMTPS on tcp/465."
+        )
     if _is_any(policy.destinations):
         parts.append(
             "The destination is any address, so the unencrypted session can reach any host; "

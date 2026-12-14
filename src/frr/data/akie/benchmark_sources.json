@@ -23,9 +23,9 @@
       "url": "https://www.pcisecuritystandards.org/document_library/",
       "source_status": "public-standard-mapping",
       "coverage_note": "Mapped to selected FRR executable checks related to network security controls. This is not a PCI DSS assessment or QSA attestation.",
-      "last_marketplace_checksum": "18074e267077b27e0859b6299107ac4d5a234445084db15cae19da5c3c2d72b0",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/pci-dss-4.0.1/18074e267077b27e.raw",
-      "last_marketplace_reviewed_at": "2026-08-20T06:27:52.348608+00:00",
+      "last_marketplace_checksum": "719b9c1321788988aae75265d196dc0509aaedd43d26cb8e794e767a68748f78",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/pci-dss-4.0.1/719b9c1321788988.raw",
+      "last_marketplace_reviewed_at": "2026-12-10T06:24:48.406641+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -34,9 +34,9 @@
       "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
       "source_status": "public-standard-mapping",
       "coverage_note": "Mapped to selected FRR executable checks. NIST crosswalk-style mappings are directional aids and should not be treated as one-to-one equivalence.",
-      "last_marketplace_checksum": "7f0d5f128ae07ad2665c4c43ca08c767b29de96335ec02e959fc38021c644a05",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/nist-sp-800-53-r5/7f0d5f128ae07ad2.raw",
-      "last_marketplace_reviewed_at": "2026-08-20T06:27:49.827852+00:00",
+      "last_marketplace_checksum": "a1b5bddf065682a8e8c770cf1fa46e5a150205622676ec3d9e57d02d58076c19",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/nist-sp-800-53-r5/a1b5bddf065682a8.raw",
+      "last_marketplace_reviewed_at": "2026-12-10T06:24:49.487650+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -45,9 +45,9 @@
       "url": "https://www.cisecurity.org/controls/v8",
       "source_status": "public-standard-mapping",
       "coverage_note": "Mapped to selected FRR executable checks for network infrastructure management. This is not a CIS Benchmark certification.",
-      "last_marketplace_checksum": "ff3d40ea4dad1eab5a78331f10862920b2193fa9769a14098f9efe21daf49cf2",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cis-controls-v8/ff3d40ea4dad1eab.raw",
-      "last_marketplace_reviewed_at": "2026-08-20T06:27:46.486586+00:00",
+      "last_marketplace_checksum": "6c0c90727f14ab67e217702fa157dca860e2a7d51dbd4fda01c5fe837f0f8fc9",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cis-controls-v8/6c0c90727f14ab67.raw",
+      "last_marketplace_reviewed_at": "2026-12-10T06:24:52.773719+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -56,9 +56,9 @@
       "url": "https://nvd.nist.gov/",
       "source_status": "external-source-mapping",
       "coverage_note": "Mapped to version-based vulnerability review where product and version evidence is extracted.",
-      "last_marketplace_checksum": "e12373ba24f2bef446d91ed6f8efb6fba8433906596438c5dfc108d2ac0f1983",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/nist-nvd/e12373ba24f2bef4.raw",
-      "last_marketplace_reviewed_at": "2026-08-20T06:27:50.719113+00:00",
+      "last_marketplace_checksum": "77f8abd3a1c7378675e6d8cc5f931fa7465465850404cec98f62d74898b4afbc",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/nist-nvd/77f8abd3a1c73786.raw",
+      "last_marketplace_reviewed_at": "2026-12-10T06:24:50.544367+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -67,9 +67,9 @@
       "url": "https://sec.cloudapps.cisco.com/security/center/publicationListing.x",
       "source_status": "external-source-mapping",
       "coverage_note": "Mapped to Cisco advisory review where supported Cisco product and version evidence is extracted.",
-      "last_marketplace_checksum": "dfe9a9fa281a5c507ab931dcae2beb88ddf0e8c1418b81ce6da4ef2608d854ac",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cisco-psirt/dfe9a9fa281a5c50.raw",
-      "last_marketplace_reviewed_at": "2026-08-20T06:27:44.721074+00:00",
+      "last_marketplace_checksum": "ee569a98ed7f91be45a9a3a3d55581649967a923837e03bdec7fe757cc512425",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cisco-psirt/ee569a98ed7f91be.raw",
+      "last_marketplace_reviewed_at": "2026-12-10T06:24:52.120957+00:00",
       "marketplace_status": "applied"
     },
     {

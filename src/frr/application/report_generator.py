@@ -19,6 +19,7 @@ from frr.application.observation import observation_for
 from frr.application.proof_image import render_excerpt
 from frr.application.remediation_commands import commands_for
 from frr.application.rule_positions import rule_ref
+from frr.application.topology import VENDOR_NAMES
 from frr.domain.findings import Evidence, ExplainedFinding, ReviewResult
 
 
@@ -72,6 +73,17 @@ def _checklist_counts(checks) -> dict:
         else:
             counted["not_assessed"] += 1
     return counted
+
+
+def unnamed_target(vendor) -> str:
+    """What to call a firewall whose export states no hostname.
+
+    An SFOS API export carries rules but no hostname, and every figure read
+    "Unknown configuration export" beside a Target column of "Unknown" -- as if
+    the platform had not been recognised, when the remediation text on the same
+    finding named Sophos SFOS.  The platform is known; say it.
+    """
+    return VENDOR_NAMES.get(str(getattr(vendor, "value", vendor) or ""), "Unknown")
 
 
 class ReportGenerator:
@@ -148,7 +160,7 @@ class ReportGenerator:
         title = document.add_paragraph()
         title.style = document.styles["Title"]
         title.alignment = WD_ALIGN_PARAGRAPH.LEFT
-        title.add_run(outline.TITLE).bold = True
+        title.add_run(outline.report_title(result.device_kind)).bold = True
         subtitle = document.add_paragraph(outline.report_type(result.review_type))
         subtitle.style = document.styles["Subtitle"]
         subtitle.paragraph_format.space_after = Pt(4)
@@ -242,7 +254,7 @@ class ReportGenerator:
             [
                 (
                     item.device_type or item.vendor.value,
-                    item.device_name or item.system_settings.hostname or "Unknown",
+                    item.device_name or item.system_settings.hostname or unnamed_target(item.vendor),
                     item.context_name or "Default",
                     " ".join(part for part in [item.os_name, item.os_version] if part) or "Unknown",
                     "Virtual" if item.is_virtual else "Physical",
@@ -569,7 +581,7 @@ class ReportGenerator:
         # a meeting or a remediation ticket.
         footer = section.footer.paragraphs[0]
         footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-        label = footer.add_run("FICORE — Firewall Configuration Review Engine    Page ")
+        label = footer.add_run("FICORE — Network Device Configuration Review Engine    Page ")
         label.font.size = Pt(8)
         label.font.color.rgb = RGBColor(95, 107, 122)
         self._add_field(footer, "PAGE")
@@ -1370,7 +1382,7 @@ class ReportGenerator:
             key = f"{context.device_name or ''}\x00{context.context_name or ''}"
             rows[key] = {
                 "device": context.device_type or context.vendor,
-                "name": context.device_name or context.system_settings.hostname or "Unknown",
+                "name": context.device_name or context.system_settings.hostname or unnamed_target(context.vendor),
                 "context": context.context_name or "Default",
                 "kind": "Virtual" if context.is_virtual else "Physical",
                 "rules": len(context.security_policies),
@@ -1515,7 +1527,7 @@ class ReportGenerator:
             group["statuses"].add(finding.assessment_status)
             if finding.configuration_state:
                 group["state"] = finding.configuration_state
-            target = finding.context_name or finding.device_name or "Unknown"
+            target = finding.context_name or finding.device_name or unnamed_target(vendor)
             group["targets"].add(target)
             group["instances"].append(
                 {

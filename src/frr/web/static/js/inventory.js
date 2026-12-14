@@ -345,7 +345,8 @@ function renderRuleRelation(relation) {
  */
 function reviewConfigLines() {
   const text = elements.configText?.value || "";
-  if (!state.configText || text.trim() !== state.configText) return null;
+  const normalized = (value) => value.replace(/\r\n?/g, "\n").trim();
+  if (!state.configText || normalized(text) !== normalized(state.configText)) return null;
   if (configView.snippetSource !== text) {
     configView.snippetSource = text;
     configView.snippetLines = text.split("\n");
@@ -357,9 +358,11 @@ const SNIPPET_CONTEXT = 2;
 
 const SNIPPET_MAX = 60;
 
-function configSnippet({ line = null, start = null, end = null, role = "", label = "" }) {
+function configSnippet({ line = null, start = null, end = null, role = "", label = "", saved = null }) {
+  if (!line && !start && (saved?.lines?.length || saved?.snippet)) return savedConfigSnippet(saved, role, label);
   const lines = reviewConfigLines();
   if (!lines) {
+    if (saved?.lines?.length || saved?.snippet) return savedConfigSnippet(saved, role, label);
     return `<div class="config-snippet snippet-missing">This review was loaded from history, so its configuration is not open. Load the file from Stored files to see these lines.</div>`;
   }
   const focus = line || start;
@@ -389,6 +392,20 @@ function configSnippet({ line = null, start = null, end = null, role = "", label
   </div>`;
 }
 
+/** Stored proof remains viewable without opening or trusting another file. */
+function savedConfigSnippet(saved, role = "", label = "") {
+  const lines = saved.lines?.length ? saved.lines : [
+    { number: saved.line, text: saved.snippet, role: "proof" },
+  ];
+  const rows = lines.map((row) => {
+    const proof = row.role === "proof";
+    const number = row.role === "gap" ? "⋯" : (row.number || "—");
+    const note = proof ? (saved.insertion ? "  ◀ add it here" : "  ◀ evidence") : "";
+    return `<span class="sl${proof ? " hl" : ""}"><span class="ln">${escapeHtml(number)}</span><span class="lt">${escapeHtml(row.text || "")}${escapeHtml(note)}</span></span>`;
+  });
+  return `<div class="config-snippet${role ? ` snippet-${escapeAttribute(role)}` : ""}"><div class="snippet-head"><span>${label ? `${escapeHtml(label)} · ` : ""}Saved configuration evidence</span></div><pre tabindex="0" aria-label="Scrollable configuration evidence">${rows.join("")}</pre></div>`;
+}
+
 function toggleInlineProof(button) {
   const slot = button.closest("li")?.querySelector(".snippet-slot");
   if (!slot) return;
@@ -399,11 +416,13 @@ function toggleInlineProof(button) {
   }
   const number = (value) => Number(value) || null;
   const role = button.dataset.inlineRole || "";
+  const saved = slot.dataset.savedProof ? JSON.parse(slot.dataset.savedProof) : null;
   slot.innerHTML = configSnippet({
     line: number(button.dataset.inlineLine),
     start: number(button.dataset.inlineStart),
     end: number(button.dataset.inlineEnd),
     role,
+    saved,
     label: role === "shadowing" ? "A \u2014 matched first" : role === "shadowed" ? "B \u2014 never matched" : "",
   });
   button.classList.add("active");
@@ -458,7 +477,18 @@ function highestSeverity(findings) {
   return found ? found[0].toUpperCase() + found.slice(1) : "None";
 }
 
+/** Vendor names as their owners write them; anything unlisted is title-cased. */
+const VENDOR_LABELS = {
+  fortinet_fortigate: "Fortinet FortiGate", palo_alto_networks: "Palo Alto PAN-OS", cisco_asa: "Cisco ASA",
+  cisco_firepower: "Cisco Firepower", cisco_ios: "Cisco IOS / NX-OS", juniper_srx: "Juniper SRX",
+  sonicwall: "SonicWall SonicOS", sophos_firewall: "Sophos Firewall", check_point: "Check Point Gaia",
+  pfsense: "pfSense", opnsense: "OPNsense", arista_eos: "Arista EOS", huawei_vrp: "Huawei VRP",
+  aruba_switch: "Aruba / HPE switch", juniper_junos: "Juniper Junos (EX/MX)",
+};
+
 function formatVendor(vendor) {
+  if (!vendor) return "";
+  if (VENDOR_LABELS[vendor]) return VENDOR_LABELS[vendor];
   return vendor
     .split("_")
     .map((part) => part[0].toUpperCase() + part.slice(1))

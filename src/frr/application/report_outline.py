@@ -42,7 +42,19 @@ SECTIONS: dict[str, Section] = {
 }
 
 TITLE = "FICORE Firewall Configuration Review Report"
-PRODUCER = "FICORE — Firewall Configuration Review Engine"
+
+#: The report names what was reviewed: a switch audit titled "Firewall
+#: Configuration Review" reads as the wrong deliverable to the client.
+_KIND_TITLES = {
+    "firewall": TITLE,
+    "router": "FICORE Router Configuration Review Report",
+    "switch": "FICORE Switch Configuration Review Report",
+}
+
+
+def report_title(device_kind: str | None) -> str:
+    return _KIND_TITLES.get(device_kind or "firewall", "FICORE Network Device Configuration Review Report")
+PRODUCER = "FICORE — Network Device Configuration Review Engine"
 
 
 def report_type(review_type: str) -> str:

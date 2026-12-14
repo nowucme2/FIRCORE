@@ -40,6 +40,7 @@ from frr.domain.findings import (
     ReviewResult,
 )
 from frr.domain.severity import severity_rank
+from frr.infrastructure.parsers.palo_alto.xml_config import PanoramaHierarchyError
 from frr.infrastructure.parsers.registry import ParserRegistry
 from frr.infrastructure.parsers.sonicwall.exp_config import looks_like_exp
 
@@ -304,6 +305,12 @@ class RuleDeclarationIndex:
     _CLOSE = re.compile(r"^</([A-Za-z][\w.-]*)>$")
     _LEAF = re.compile(r"^<([A-Za-z][\w.-]*)(?:\s[^>]*)?>(.+)</\1>$")
     _CDATA = re.compile(r"^<!\[CDATA\[(.*)\]\]>$", re.S)
+    #: Free text an administrator wrote about the rule.  It can say anything --
+    #: "Access to TPB Email service from the Internet" -- so a word in it is
+    #: never the setting that raised a finding.
+    _FREE_TEXT_OPEN = re.compile(r"^<(description|comments?|remarks?)\b[^>/]*>", re.I)
+    _FREE_TEXT_CLOSE = re.compile(r"</(description|comments?|remarks?)>\s*$", re.I)
+    _FREE_TEXT_CLI = re.compile(r"^(set\s+)?(description|comments?|remark)\s", re.I)
 
     def __init__(self, config_text: str) -> None:
         self._by_key: dict[str, tuple[int, str] | None] = {}
@@ -587,8 +594,11 @@ class RuleDeclarationIndex:
         # proved by `set internet-service disable`, 10 lines above the
         # `set service "PING" "SNMP"` that actually raises it. Each anchor is
         # now tried across the whole block before the next is considered.
+        free_text = self._free_text_lines(start, min(end, len(self._lines)))
         for token in wanted:
             for number in range(start, min(end, len(self._lines)) + 1):
+                if number in free_text:
+                    continue
                 line = self._lines[number - 1].strip()
                 lowered = line.lower()
                 # The name line is what this exists to replace.
@@ -603,6 +613,28 @@ class RuleDeclarationIndex:
                 if self._token_at(lowered, token):
                     return number, line
         return None
+
+    def _free_text_lines(self, start: int, end: int) -> set[int]:
+        """Line numbers in ``start..end`` that are a description or comment.
+
+        An XML description can run over several lines (one SFOS rule's ends on
+        a line reading ``ATTENTION REQUITED</Description>``), so the lines
+        between its open and close tags are free text too.
+        """
+        lines: set[int] = set()
+        inside = False
+        for number in range(start, end + 1):
+            line = self._lines[number - 1].strip()
+            if inside:
+                lines.add(number)
+                inside = not self._FREE_TEXT_CLOSE.search(line)
+                continue
+            if self._FREE_TEXT_OPEN.match(line):
+                lines.add(number)
+                inside = not (self._FREE_TEXT_CLOSE.search(line) or line.endswith("/>"))
+            elif self._FREE_TEXT_CLI.match(line):
+                lines.add(number)
+        return lines
 
     def block_span(
         self, name: str, sequence: int | None, scope: str | None
@@ -646,10 +678,17 @@ class RuleDeclarationIndex:
             # Position 0 is a boundary. Testing `"" in "-_"` instead is True for
             # the empty string, which rejected every anchor that matched at the
             # start of its own statement.
-            if at == 0:
-                return True
-            before = lowered[at - 1]
-            if not (before.isalnum() or before in "-_"):
+            starts = at == 0 or not (lowered[at - 1].isalnum() or lowered[at - 1] in "-_")
+            # And it has to end where the name ends: the anchor `http` proved a
+            # rule by its `<Service>HTTPS</Service>` line, and `smtp` by
+            # `<Service>SMTP(S)</Service>`, whichever came first in the rule.
+            after = at + len(token)
+            ends = (
+                not token[-1].isalnum()
+                or after >= len(lowered)
+                or not (lowered[after].isalnum() or lowered[after] in "-_(")
+            )
+            if starts and ends:
                 return True
             at = lowered.find(token, at + 1)
         return False
@@ -788,7 +827,13 @@ class ReviewService:
         self._reject_assessor_report(config_text)
         self._reject_unsupported_platform(config_text)
         self._reject_truncated_xml(config_text)
-        inventory = self.parsers.parse_inventory(config_text)
+        try:
+            inventory = self.parsers.parse_inventory(config_text)
+        except PanoramaHierarchyError as error:
+            raise ConfigurationParseError(
+                f"{error}. Re-export the complete Panorama configuration with readonly "
+                "device-group metadata; an effective policy review cannot be produced safely."
+            ) from error
         self._verify_rulebase_extracted(config_text, inventory)
         contexts = inventory.contexts or [inventory.primary]
         # FortiOS exports commonly contain an empty implicit ``root`` VDOM

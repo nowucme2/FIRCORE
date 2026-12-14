@@ -3,7 +3,7 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <title>FICORE — Firewall Configuration Review Engine Report</title>
+  <title>FICORE — Network Device Configuration Review Engine Report</title>
   <style>
     /* Print the colours the report was designed with.  Browsers drop background
        graphics by default, which turned the cover (white text on navy) and all
@@ -261,7 +261,7 @@
 {%- endmacro %}
   <main class="page">
   <section class="cover">
-    <h1>{{ outline.TITLE }}</h1>
+    <h1>{{ outline.report_title(result.device_kind) }}</h1>
     <p><strong>Produced by:</strong> {{ outline.PRODUCER }}</p>
     <p><strong>Vendor:</strong> {{ result.vendor }}</p>
     <p><strong>Generated:</strong> {{ generated_at }}</p>

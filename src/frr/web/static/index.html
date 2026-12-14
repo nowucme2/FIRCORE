@@ -6,7 +6,7 @@
         <!-- Inline so there is no second request to 404 on. The browser asks for
          /favicon.ico on every load whether or not the page declares one. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1220'/%3E%3Cpath d='M16 4l10 4v7c0 6-4 10-10 13C10 25 6 21 6 15V8z' fill='none' stroke='%2338bdf8' stroke-width='2.2'/%3E%3Cpath d='M11 16h10M11 12h10M11 20h6' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
-<title>FICORE · Firewall Configuration Review Engine</title>
+<title>FICORE · Network Device Configuration Review Engine</title>
     <link rel="stylesheet" href="/static/styles.css?v=20261001-chain" />
     <link rel="stylesheet" href="/static/theme.css?v=20260929-netmapflows" />
   </head>
@@ -18,12 +18,12 @@
             <svg class="ficore-logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="fgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs><path d="M24 3l17 6.5v12c0 10.2-6.9 18.4-17 23.5C13.9 39.9 7 31.7 7 21.5v-12z" fill="url(#fgA)"/><path d="M24 7.6l13 5v9c0 8-5.1 14.6-13 18.9-7.9-4.3-13-10.9-13-18.9v-9z" fill="#0b1422"/><path d="M15.5 18h17M15.5 23.5h17M15.5 29h10" stroke="url(#fgA)" stroke-width="2.6" stroke-linecap="round"/><circle cx="31.5" cy="29" r="2.3" fill="#2dd4bf"/></svg>
             <div>
               <div class="ficore-wordmark">FICORE</div>
-              <div class="ficore-tagline">Firewall Configuration Review Engine</div>
+              <div class="ficore-tagline">Network Device Configuration Review Engine</div>
             </div>
           </div>
           <h1>Every rule read. Every finding proven.</h1>
           <p>
-            Deterministic firewall analysis across eleven vendors, with the exact configuration line
+            Deterministic analysis of firewalls, routers and switches across fifteen vendors, with the exact configuration line
             behind every finding, AI-assisted explanations, fix plans, compliance mapping and
             professional reports.
           </p>
@@ -64,7 +64,7 @@
         <nav class="sidebar" aria-label="Workspace sections">
           <div class="sidebar-brand">
             <svg class="ficore-logo" viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="fgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs><path d="M24 3l17 6.5v12c0 10.2-6.9 18.4-17 23.5C13.9 39.9 7 31.7 7 21.5v-12z" fill="url(#fgB)"/><path d="M24 7.6l13 5v9c0 8-5.1 14.6-13 18.9-7.9-4.3-13-10.9-13-18.9v-9z" fill="#0b1422"/><path d="M15.5 18h17M15.5 23.5h17M15.5 29h10" stroke="url(#fgB)" stroke-width="2.6" stroke-linecap="round"/><circle cx="31.5" cy="29" r="2.3" fill="#2dd4bf"/></svg>
-            <span class="sidebar-brand-text"><span class="ficore-wordmark small">FICORE</span><small>Firewall Configuration Review Engine</small></span>
+            <span class="sidebar-brand-text"><span class="ficore-wordmark small">FICORE</span><small>Network Device Configuration Review Engine</small></span>
           </div>
 
           <p class="sidebar-group">Overview</p>
@@ -169,7 +169,7 @@
 
               <label class="file-drop" for="configFile">
                 <input id="configFile" type="file" accept=".txt,.conf,.cfg,.xml,.json" />
-                <span>Choose firewall configuration</span>
+                <span>Choose a firewall, router or switch configuration</span>
                 <small id="fileName">No file selected</small>
               </label>
 
@@ -180,12 +180,12 @@
 
               <label>
                 Review name
-                <input id="reviewName" type="text" placeholder="Example: DR firewall July review" />
+                <input id="reviewName" type="text" placeholder="Example: DR firewall July review, or Core switch Q3 audit" />
               </label>
 
               <label data-roles="admin consultant">
                 Client
-                <input id="reviewClient" type="text" list="clientOptions" placeholder="Client company this firewall belongs to" />
+                <input id="reviewClient" type="text" list="clientOptions" placeholder="Client company this device belongs to" />
                 <datalist id="clientOptions"></datalist>
               </label>
 
@@ -256,7 +256,7 @@
                     id="configText"
                     spellcheck="false"
                     wrap="off"
-                    aria-label="Firewall configuration"
+                    aria-label="Device configuration"
                   ></textarea>
                   <div id="configEmpty" class="config-empty">
                     <strong>No configuration open</strong>
@@ -354,7 +354,7 @@
 
               <div id="emptyState" class="empty-state">
                 <h3>No review yet</h3>
-                <p>Upload or paste a firewall configuration, then run a deterministic review.</p>
+                <p>Upload or paste a firewall, router or switch configuration, then run a deterministic review.</p>
               </div>
 
               <section id="findingsTabPanel" class="result-tab-panel">
@@ -381,7 +381,7 @@
                     </select>
                   </label>
                   <label>
-                    Firewall / VDOM
+                    Device / context
                     <select id="findingFirewallFilter">
                       <option value="all">All firewalls</option>
                     </select>
@@ -526,12 +526,12 @@
               </label>
               <label class="file-drop" for="rescanConfigFile">
                 <input id="rescanConfigFile" type="file" accept=".txt,.conf,.cfg,.xml,.json" />
-                <span>Choose the updated firewall configuration</span>
+                <span>Choose the updated device configuration</span>
                 <small id="rescanFileName">No new file selected</small>
               </label>
               <label>
                 Rescan name
-                <input id="rescanName" type="text" placeholder="Example: Edge firewall remediation verification" />
+                <input id="rescanName" type="text" placeholder="Example: Edge router remediation verification" />
               </label>
               <button id="runRescanButton" class="primary-action" type="button">Run vulnerability verification</button>
             </section>
@@ -708,7 +708,7 @@
                   The custom checklist and the storage folder are optional.
                 </dd>
                 <dd data-roles="customer">
-                  Choose your firewall configuration file, give the review a name, then
+                  Choose your firewall, router or switch configuration file, give the review a name, then
                   <strong>Run review</strong>. When it finishes, the report buttons become available
                   &mdash; HTML, Word, PDF, or the action-tracker workbook. Reviews you have already
                   run are listed beside the form; open one to download its report again.
@@ -1125,18 +1125,18 @@
     <div id="findingPanelBackdrop" class="finding-panel-backdrop hidden"></div>
     <aside id="findingPanel" class="finding-panel hidden" role="dialog" aria-modal="true" aria-labelledby="findingPanelTitle"></aside>
     <!-- Classic scripts sharing one global scope, in this order; app.js wires them up. -->
-    <script src="/static/js/core.js?v=20261001-split" defer></script>
+    <script src="/static/js/core.js?v=20261210-netdev" defer></script>
     <script src="/static/js/actions.js?v=20261001-split" defer></script>
-    <script src="/static/js/findings.js?v=20261001-chain3" defer></script>
+    <script src="/static/js/findings.js?v=20261210-netdev" defer></script>
     <script src="/static/js/library.js?v=20261001-split" defer></script>
-    <script src="/static/js/configview.js?v=20261001-split" defer></script>
+    <script src="/static/js/configview.js?v=20261210-netdev" defer></script>
     <script src="/static/js/assistant.js?v=20261001-split" defer></script>
-    <script src="/static/js/dashboard.js?v=20261001-split" defer></script>
+    <script src="/static/js/dashboard.js?v=20261210-netdev" defer></script>
     <script src="/static/js/relations.js?v=20261001-split" defer></script>
     <script src="/static/js/netmap.js?v=20261001-split" defer></script>
-    <script src="/static/js/inventory.js?v=20261001-split" defer></script>
+    <script src="/static/js/inventory.js?v=20261210-netdev" defer></script>
     <script src="/static/app.js?v=20261001-split" defer></script>
     <script src="/static/rulereview.js?v=20260926-review" defer></script>
-    <script src="/static/scanconsole.js?v=20260927-ficore" defer></script>
+    <script src="/static/scanconsole.js?v=20261210-netdev" defer></script>
   </body>
 </html>

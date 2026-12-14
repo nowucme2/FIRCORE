@@ -25,6 +25,9 @@ class WeakPasswordHashCheck(DeterministicCheck):
         # MD5-crypt as Junos and other Unix-style platforms write it ($1$):
         # the algorithm Cisco calls type 5, under its own name.
         "md5": "MD5-crypt ($1$)",
+        # Huawei VRP 'password cipher': reversible encryption, recoverable
+        # from any copy of the configuration.
+        "reversible": "reversible encryption (Huawei 'cipher')",
     }
 
     def run(self, model: CommonFirewallModel) -> list[Finding]:

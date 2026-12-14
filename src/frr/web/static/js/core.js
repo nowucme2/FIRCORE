@@ -5,7 +5,7 @@
 const FINDING_VIEWS = [
   ["control", "By control"],
   ["all", "All findings"],
-  ["firewall", "By firewall"],
+  ["firewall", "By device"],
   ["rule", "By rule"],
 ];
 

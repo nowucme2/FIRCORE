@@ -54,6 +54,10 @@ VENDOR_NAMES = {
     "sonicwall": "SonicWall",
     "pfsense": "pfSense",
     "opnsense": "OPNsense",
+    "arista_eos": "Arista EOS",
+    "huawei_vrp": "Huawei VRP",
+    "aruba_switch": "Aruba / HPE switch",
+    "juniper_junos": "Juniper Junos",
 }
 #: The control id inside a finding id. FRR's own prefix first: a hostname such
 #: as ``FGT-PRI-01`` has the same shape, and matched first it made the rule id

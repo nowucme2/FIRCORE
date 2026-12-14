@@ -513,7 +513,7 @@
           "severity": "high",
           "ease": "easy",
           "fix": "planned",
-          "description": "An allow policy includes clear-text services such as Telnet, FTP, HTTP, or TFTP.",
+          "description": "An allow policy includes a clear-text service: Telnet, FTP, TFTP, HTTP, SMTP, POP3, IMAP, LDAP, SNMP, syslog, the r-commands, rsync or VNC. The evidence names which one each rule opens.",
           "impact": "Credentials and session data on this path cross the network unencrypted and can be captured or modified in transit. A captured credential is then reusable against the destination system.",
           "compliance": [
             {
@@ -3724,6 +3724,846 @@
             }
           ],
           "assessment": "manual_validation"
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-008",
+          "title": "DHCP snooping does not protect the access VLANs ({subject})",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "The switch has access ports but DHCP snooping is not enabled globally and for the access VLANs. Without it every port is trusted to answer DHCP, and the switch keeps no binding table of which address was leased to which port, so Dynamic ARP Inspection and IP Source Guard have nothing to check against.",
+          "impact": "Any host on an access VLAN can run a rogue DHCP server and hand out itself as default gateway or DNS server, intercepting the traffic of every client that renews its lease.",
+          "recommendation": "Enable DHCP snooping globally and on every user VLAN, mark only the uplinks towards the real DHCP servers as trusted, and rate-limit DHCP on untrusted ports.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the cardholder data environment is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco Catalyst security configuration guide: DHCP snooping, DAI, IP Source Guard, storm control",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-9/configuration_guide/sec/b_179_sec_9300_cg.html"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-009",
+          "title": "Dynamic ARP Inspection does not protect the access VLANs ({subject})",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "No VLAN on the switch is protected by Dynamic ARP Inspection (DAI). The switch forwards every ARP reply it receives, whether or not it matches a DHCP-snooping binding or a static ARP ACL.",
+          "impact": "A host on the same VLAN can poison the ARP caches of its neighbours and of the default gateway, placing itself in the path of their traffic (man-in-the-middle) or black-holing it.",
+          "recommendation": "Enable 'ip arp inspection vlan <user-vlans>' on top of DHCP snooping, trust only the uplinks, and add ARP ACLs for hosts with static addresses.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the cardholder data environment is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco Catalyst security configuration guide: DHCP snooping, DAI, IP Source Guard, storm control",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-9/configuration_guide/sec/b_179_sec_9300_cg.html"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-010",
+          "title": "Storm control is not configured on access ports ({subject})",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "None of the switch's access ports limits broadcast, multicast or unknown-unicast traffic. A loop, a faulty NIC or a flooding host can saturate every port in the VLAN.",
+          "impact": "A single misbehaving or malicious endpoint can consume the bandwidth and CPU of the whole VLAN, taking down every other host on it.",
+          "recommendation": "Configure storm control on access ports (for example 'storm-control broadcast level 1.00' and 'storm-control action trap' or 'shutdown').",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco Catalyst security configuration guide: DHCP snooping, DAI, IP Source Guard, storm control",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-9/configuration_guide/sec/b_179_sec_9300_cg.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-011",
+          "title": "VLAN propagation protocol accepts VLANs without authentication ({subject})",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The switch runs a VLAN propagation protocol (Cisco VTP in server or client mode, or MVRP/GVRP) that accepts VLAN definitions from neighbouring switches without authenticating them. VTP keeps its password in vlan.dat, not in the running-config, so an export cannot prove one is set; MVRP and GVRP have no authentication at all.",
+          "impact": "A switch plugged into a trunk port, or one re-added from the spares shelf, can overwrite or delete the VLAN database across the whole VTP domain and disconnect every host.",
+          "recommendation": "Set VTP to transparent or off unless VTP is required, and where it is required use VTP version 3 with a password and a designated primary server; disable MVRP/GVRP and provision VLANs explicitly.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.2.1",
+              "description": "Configuration standards for network security controls are defined and maintained."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-6",
+              "description": "Configuration settings."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco Catalyst security configuration guide: DHCP snooping, DAI, IP Source Guard, storm control",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-9/configuration_guide/sec/b_179_sec_9300_cg.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-012",
+          "title": "Trunk uses VLAN 1 as its native VLAN: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "Trunk ports carry untagged traffic in the default native VLAN 1. VLAN 1 also carries control protocols (CDP, VTP, PAgP, DTP) and is the default VLAN for every unconfigured port.",
+          "impact": "An attacker on VLAN 1 can use double-tagged frames to inject traffic into another VLAN across the trunk (VLAN hopping), and user traffic shares a VLAN with switch control traffic.",
+          "recommendation": "Set the native VLAN on every trunk to an unused, dedicated VLAN that carries no hosts ('switchport trunk native vlan <id>'), or tag the native VLAN ('vlan dot1q tag native').",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the cardholder data environment is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-013",
+          "title": "Access ports left in the default VLAN 1: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "Access ports are assigned to VLAN 1, the default VLAN, either explicitly or by never being given an access VLAN.",
+          "impact": "Hosts on these ports share a broadcast domain with the switch's own control traffic and with every other port nobody configured; a device plugged into a forgotten port lands in that same VLAN.",
+          "recommendation": "Assign every access port to the VLAN it serves; put unused ports in an isolated, unrouted 'parking' VLAN and shut them down.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the cardholder data environment is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-014",
+          "title": "Trunk carries every VLAN: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "Trunk ports do not restrict the VLANs they carry ('switchport trunk allowed vlan'), so every VLAN on the switch, including VLANs created later, is extended over them.",
+          "impact": "A compromise of the neighbouring device, or a misconfiguration on it, exposes every VLAN on this switch rather than only the VLANs the link exists for; broadcast traffic of every VLAN also crosses the link.",
+          "recommendation": "Prune each trunk to the VLANs the far side needs with 'switchport trunk allowed vlan <list>'.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "1.3.1",
+              "description": "Inbound traffic to the cardholder data environment is restricted."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.2",
+              "description": "Establish and maintain a secure network architecture."
+            }
+          ],
+          "references": [
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-L2-015",
+          "title": "IP Source Guard is not enabled on access ports ({subject})",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "No access port verifies the source IP address of the traffic it receives against the DHCP-snooping binding table.",
+          "impact": "A host can send traffic with another host's IP address, which defeats address-based ACLs and makes the logs attribute its traffic to someone else.",
+          "recommendation": "Once DHCP snooping is in place, enable 'ip verify source' on user-facing access ports.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "Cisco Catalyst security configuration guide: DHCP snooping, DAI, IP Source Guard, storm control",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst9300/software/release/17-9/configuration_guide/sec/b_179_sec_9300_cg.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-ROUTE-005",
+          "title": "BGP neighbor has no maximum-prefix limit: {subject}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The BGP session accepts an unlimited number of prefixes from this neighbor.",
+          "impact": "A route leak or a misconfigured peer can send a full table or more, exhausting memory on this router and spreading the leak to its other peers.",
+          "recommendation": "Configure 'neighbor <ip> maximum-prefix <limit> <threshold> [restart <minutes>]' sized to what the peer is expected to send.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 7454 BGP Operations and Security",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc7454"
+            },
+            {
+              "title": "Mutually Agreed Norms for Routing Security",
+              "source": "MANRS",
+              "url": "https://www.manrs.org/netops/"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-ROUTE-006",
+          "title": "BGP neighbor accepts routes without an inbound filter: {subject}",
+          "severity": "medium",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "No inbound prefix-list, route-map, distribute-list or filter-list is applied to the routes received from this neighbor.",
+          "impact": "The router installs whatever the neighbor advertises, including a default route, bogons, or more-specific prefixes of internal networks, so a mistake or a compromise at the peer can redirect traffic (route hijack).",
+          "recommendation": "Apply an inbound prefix-list or route-map to every eBGP neighbor accepting only the prefixes the peer is entitled to advertise, and reject bogons and your own prefixes.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "AC-4",
+              "description": "Information flow enforcement."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "RFC 7454 BGP Operations and Security",
+              "source": "IETF",
+              "url": "https://www.rfc-editor.org/rfc/rfc7454"
+            },
+            {
+              "title": "Mutually Agreed Norms for Routing Security",
+              "source": "MANRS",
+              "url": "https://www.manrs.org/netops/"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-ROUTE-007",
+          "title": "Routing protocol is not passive by default: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "planned",
+          "description": "The interior routing protocol sends hellos on every interface its network statements match, because 'passive-interface default' is not configured.",
+          "impact": "Routing hellos reach user and server segments; any host there can see the topology and attempt to form an adjacency and inject routes, especially where routing authentication is absent.",
+          "recommendation": "Configure 'passive-interface default' under the routing process and 'no passive-interface <if>' only on links to other routers.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-7",
+              "description": "Boundary protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SERVICE-007",
+          "title": "IP source routing is enabled",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The device processes IP options that let the sender choose the path of a packet (loose and strict source routing). On Cisco IOS this is on unless 'no ip source-route' is configured.",
+          "impact": "An attacker can steer packets around filtering devices or make spoofed traffic appear to come from a trusted path, and use the device for reconnaissance.",
+          "recommendation": "Configure 'no ip source-route' (or the platform equivalent) to drop source-routed packets.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.4",
+              "description": "Only necessary services, protocols, daemons and functions are enabled."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services on enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-SERVICE-008",
+          "title": "Unnecessary network services enabled: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "Legacy services that a router or switch does not need are running: TCP/UDP small servers (echo, chargen, discard), finger, PAD, the BOOTP server, identd, or network configuration loading.",
+          "impact": "Each service is listening attack surface; small servers can be abused for amplification and denial of service, finger and identd disclose information, and 'service config' loads configuration from the network at boot.",
+          "recommendation": "Disable the services listed in the evidence ('no service tcp-small-servers', 'no service udp-small-servers', 'no ip finger', 'no service pad', 'no ip bootp server', 'no ip identd', 'no service config').",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "2.2.4",
+              "description": "Only necessary services, protocols, daemons and functions are enabled."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services on enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-INTF-005",
+          "title": "ICMP redirects sent from routed interfaces: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "Routed interfaces send ICMP redirect messages; on Cisco IOS this is on unless 'no ip redirects' is configured per interface.",
+          "impact": "Redirects reveal topology and, where hosts honour them, let a sender learn alternative paths; a device that sends them also spends CPU on traffic it would otherwise forward silently.",
+          "recommendation": "Configure 'no ip redirects' (and 'no ipv6 redirects') on every layer-3 interface.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services on enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-INTF-006",
+          "title": "Directed broadcast forwarding enabled: {subject}",
+          "severity": "medium",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The interface forwards IP directed broadcasts: a packet addressed to the broadcast address of its subnet is delivered to every host on that subnet.",
+          "impact": "The interface can be used as a Smurf-style amplifier: one spoofed ping to the subnet broadcast address produces a reply from every host, flooding the victim.",
+          "recommendation": "Remove 'ip directed-broadcast' from the interface ('no ip directed-broadcast').",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services on enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-INTF-007",
+          "title": "Proxy ARP enabled on routed interfaces: {subject}",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "Routed interfaces answer ARP requests on behalf of hosts in other networks; on Cisco IOS this is on unless 'no ip proxy-arp' is configured per interface.",
+          "impact": "The device extends a layer-2 trust boundary across subnets: a misconfigured host still reaches other networks, and an attacker can exploit the answers for ARP spoofing and reconnaissance.",
+          "recommendation": "Configure 'no ip proxy-arp' on every layer-3 interface that does not knowingly depend on it.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "CM-7",
+              "description": "Least functionality."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.8",
+              "description": "Uninstall or disable unnecessary services on enterprise assets and software."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-MGMT-013",
+          "title": "Control plane is not protected by a rate-limiting policy",
+          "severity": "low",
+          "ease": "moderate",
+          "fix": "planned",
+          "description": "No control-plane policing (CoPP) or equivalent policy limits the traffic that reaches the device's CPU.",
+          "impact": "A flood of traffic addressed to the device (SSH, SNMP, ICMP, routing protocols) can exhaust its CPU, dropping routing adjacencies and management access even when the data plane is lightly loaded.",
+          "recommendation": "Define a control-plane policy that classifies routing, management and other traffic to the device and rate-limits each class; apply it with 'control-plane' / 'service-policy input <policy>'.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-MGMT-014",
+          "title": "Dead administrative sessions are not detected",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The device does not send TCP keepalives on incoming management sessions ('service tcp-keepalives-in' is absent).",
+          "impact": "A Telnet or SSH session whose client has gone away keeps its VTY line until it times out; enough of them use up every VTY line and lock administrators out.",
+          "recommendation": "Configure 'service tcp-keepalives-in' and 'service tcp-keepalives-out'.",
+          "compliance": [
+            {
+              "framework": "NIST SP 800-53",
+              "control": "SC-5",
+              "description": "Denial-of-service protection."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "12.8",
+              "description": "Manage network infrastructure securely."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-AUTH-013",
+          "title": "Privileged-mode password stored weakly: {subject}",
+          "severity": "high",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "The privileged (enable) password is set with 'enable password', which stores it in clear text or with the reversible type 7 encoding, instead of 'enable secret' with a one-way hash.",
+          "impact": "Anyone who reads a configuration backup or a 'show running-config' output recovers the privileged password and gains full control of the device.",
+          "recommendation": "Remove 'enable password' and set 'enable secret' with algorithm type 9 (scrypt) or 8 (PBKDF2).",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.2",
+              "description": "Strong cryptography is used to render all authentication factors unreadable during transmission and storage."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Authenticator management."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "NSA Network Infrastructure Security Guide (U/OO/118623-22)",
+              "source": "NSA",
+              "url": "https://media.defense.gov/2022/Jun/15/2003018261/-1/-1/0/CTR_NSA_NETWORK_INFRASTRUCTURE_SECURITY_GUIDE_20220615.PDF"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
+        },
+        {
+          "enabled": true,
+          "id": "FRR-AUTH-014",
+          "title": "Password encryption service is not enabled",
+          "severity": "low",
+          "ease": "easy",
+          "fix": "quick",
+          "description": "'service password-encryption' is not configured, so line passwords, local 'username ... password' entries and other secrets that have no stronger option are stored in clear text in the configuration.",
+          "impact": "Anyone shown the configuration, or a backup of it, reads the passwords directly over the shoulder or from the file.",
+          "recommendation": "Enable 'service password-encryption' and move every account to 'username ... secret' with type 8 or 9; type 7 is only obfuscation, so treat this as a minimum.",
+          "compliance": [
+            {
+              "framework": "PCI DSS",
+              "control": "8.3.2",
+              "description": "Strong cryptography is used to render all authentication factors unreadable during transmission and storage."
+            },
+            {
+              "framework": "NIST SP 800-53",
+              "control": "IA-5",
+              "description": "Authenticator management."
+            },
+            {
+              "framework": "CIS Controls",
+              "control": "4.2",
+              "description": "Establish and maintain a secure configuration process for network infrastructure."
+            }
+          ],
+          "references": [
+            {
+              "title": "CIS Benchmarks for Cisco IOS, IOS-XE and NX-OS",
+              "source": "CIS",
+              "url": "https://www.cisecurity.org/cis-benchmarks"
+            },
+            {
+              "title": "Cisco Guide to Harden Cisco IOS Devices",
+              "source": "Cisco",
+              "url": "https://www.cisco.com/c/en/us/support/docs/ip/access-lists/13608-21.html"
+            },
+            {
+              "title": "DISA Router and Layer 2 Switch STIG",
+              "source": "DISA",
+              "url": "https://public.cyber.mil/stigs/downloads/"
+            }
+          ]
         }
       ]
     },

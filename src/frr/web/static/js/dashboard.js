@@ -264,7 +264,7 @@ function scanColumns({ client = true, owner = true, open = "Open" } = {}) {
     { id: "started", label: "Started", render: (row) => dashWhen(row.started_at), sort: (row) => row.started_at, className: "col-when" },
     {
       id: "firewall",
-      label: "Firewall",
+      label: "Device",
       render: (row) =>
         `${entityTag(deviceKindOf(row.vendor, row.device_kind), row.device_name || row.name, { inner: `<strong class="dash-name">${escapeHtml(row.device_name || row.name)}</strong>` })}<small>${escapeHtml(row.vendor ? formatVendor(row.vendor) : row.name)}${
           row.review_type === "rescan" ? ' · <span class="dash-tag">rescan</span>' : ""
@@ -314,6 +314,20 @@ function scanColumns({ client = true, owner = true, open = "Open" } = {}) {
   ].filter(Boolean);
 }
 
+/** Firewalls, routers and switches share every list; filter by what the device is. */
+const DEVICE_KIND_LABELS = { firewall: "Firewalls", router: "Routers", switch: "Switches", device: "Other devices" };
+
+function deviceKindFilter(rows) {
+  const kinds = [...new Set(rows.map((row) => deviceKindOf(row.vendor, row.device_kind)))];
+  if (kinds.length < 2) return null;
+  return {
+    id: "kind",
+    label: "Any device type",
+    options: Object.keys(DEVICE_KIND_LABELS).filter((kind) => kinds.includes(kind)).map((kind) => [kind, DEVICE_KIND_LABELS[kind]]),
+    match: (row, value) => deviceKindOf(row.vendor, row.device_kind) === value,
+  };
+}
+
 function scanFilters(rows, { client = true, owner = false } = {}) {
   const filters = [
     {
@@ -343,6 +357,8 @@ function scanFilters(rows, { client = true, owner = false } = {}) {
       });
     }
   }
+  const kind = deviceKindFilter(rows);
+  if (kind) filters.push(kind);
   if (owner) {
     const people = [...new Set(rows.map((row) => row.owner_name))].sort((a, b) => a.localeCompare(b));
     if (people.length > 1) {
@@ -353,7 +369,7 @@ function scanFilters(rows, { client = true, owner = false } = {}) {
 }
 
 function scanSearch(row) {
-  return `${row.device_name || ""} ${row.name || ""} ${row.client || "unassigned"} ${row.owner_name || ""} ${row.vendor || ""} ${row.status}`;
+  return `${row.device_name || ""} ${row.name || ""} ${row.client || "unassigned"} ${row.owner_name || ""} ${row.vendor || ""} ${row.device_kind || ""} ${row.status}`;
 }
 
 function clientColumns({ customers = true, consultants = true } = {}) {
@@ -368,7 +384,7 @@ function clientColumns({ customers = true, consultants = true } = {}) {
       sort: (row) => (row.unassigned ? "~" : row.name.toLowerCase()),
       className: "col-name",
     },
-    { id: "devices", label: "Firewalls", render: (row) => `<span class="num">${row.devices}</span>`, sort: (row) => row.devices, className: "col-num" },
+    { id: "devices", label: "Devices", render: (row) => `<span class="num">${row.devices}</span>`, sort: (row) => row.devices, className: "col-num" },
     { id: "scans", label: "Scans", render: (row) => `<span class="num">${row.scans}</span>`, sort: (row) => row.scans, className: "col-num" },
     { id: "last", label: "Last scan", render: (row) => dashWhen(row.last_scan), sort: (row) => row.last_scan || "" },
     {
@@ -467,7 +483,7 @@ function renderAdminDashboard(data) {
       { label: "Scans run", value: data.scans.total, sub: `${data.scans.today} today · ${data.scans.week} this week` },
       { label: "Running now", value: data.scans.running, sub: "in progress", tone: data.scans.running ? "blue" : "" },
       { label: "Failed", value: data.scans.failed_week, sub: "last 7 days", tone: data.scans.failed_week ? "red" : "" },
-      { label: "Open P1", value: data.open_bands.P1, sub: `${data.open_bands.P2} P2 · latest scan per firewall`, tone: data.open_bands.P1 ? "red" : "" },
+      { label: "Open P1", value: data.open_bands.P1, sub: `${data.open_bands.P2} P2 · latest scan per device`, tone: data.open_bands.P1 ? "red" : "" },
     ])}
     ${data.running.length ? dashPanel({ key: "running", title: "Running now", rows: data.running, columns: scanColumns(), height: 260 }) : ""}
     <div class="dash-grid">
@@ -517,7 +533,7 @@ function renderConsultantDashboard(data) {
       { label: "Running now", value: data.scans.running, sub: "your scans in progress", tone: data.scans.running ? "blue" : "" },
       { label: "Scans today", value: data.scans.today, sub: `${data.scans.week} this week · ${data.scans.total} in total` },
       { label: "My clients", value: data.client_count, sub: "scanned or onboarded by you" },
-      { label: "Open P1", value: data.open_bands.P1, sub: `${data.open_bands.P2} P2 · latest scan per firewall`, tone: data.open_bands.P1 ? "red" : "" },
+      { label: "Open P1", value: data.open_bands.P1, sub: `${data.open_bands.P2} P2 · latest scan per device`, tone: data.open_bands.P1 ? "red" : "" },
       { label: "Failed", value: data.scans.failed_week, sub: "last 7 days", tone: data.scans.failed_week ? "red" : "" },
     ])}
     ${data.running.length
@@ -554,7 +570,7 @@ function renderConsultantDashboard(data) {
 
 function renderCustomerDashboard(data) {
   if (!data.client) {
-    return `${dashHeader("Customer", "Security overview")}<section class="dash-card dash-inline-empty"><strong>Your account is not linked to a company yet.</strong> <span class="muted-text">Ask your consultant to set your company on your account; your firewalls' reviews will then appear here.</span></section>`;
+    return `${dashHeader("Customer", "Security overview")}<section class="dash-card dash-inline-empty"><strong>Your account is not linked to a company yet.</strong> <span class="muted-text">Ask your consultant to set your company on your account; your devices' reviews will then appear here.</span></section>`;
   }
   // Up to two consultants by name; more become a count, named on hover.
   const consultants = !data.consultants.length
@@ -565,7 +581,7 @@ function renderCustomerDashboard(data) {
   const deviceColumns = [
     {
       id: "firewall",
-      label: "Firewall",
+      label: "Device",
       render: (row) => `${entityTag(deviceKindOf(row.vendor, row.device_kind), row.device_name || row.name, { inner: `<strong class="dash-name">${escapeHtml(row.device_name || row.name)}</strong>` })}<small>${escapeHtml(formatVendor(row.vendor))}</small>`,
       sort: (row) => (row.device_name || row.name || "").toLowerCase(),
       className: "col-name",
@@ -584,7 +600,7 @@ function renderCustomerDashboard(data) {
   ];
   return `${dashHeader("Customer", `${data.client} — security overview`)}
     ${dashTiles([
-      { label: "Firewalls reviewed", value: data.devices.length, sub: consultants, title: data.consultants.join(", ") },
+      { label: "Devices reviewed", value: data.devices.length, sub: consultants, title: data.consultants.join(", ") },
       { label: "Open P1", value: data.open_bands.P1, sub: "fix first", tone: data.open_bands.P1 ? "red" : "" },
       { label: "Open P2", value: data.open_bands.P2, sub: "plan now", tone: data.open_bands.P2 ? "amber" : "" },
       { label: "Last review", value: data.last_review ? dashAgo(data.last_review) : "—", sub: data.last_review ? formatDate(data.last_review) : "" },
@@ -593,7 +609,7 @@ function renderCustomerDashboard(data) {
     ${data.running.length ? dashPanel({ key: "running", title: "Scans in progress", rows: data.running, columns: scanColumns({ client: false }), height: 220 }) : ""}
     ${dashPanel({
       key: "devices",
-      title: "Your firewalls",
+      title: "Your devices",
       rows: data.devices,
       columns: deviceColumns,
       search: (row) => `${row.device_name || ""} ${row.name || ""} ${row.vendor || ""} ${row.owner_name || ""}`,
@@ -607,10 +623,11 @@ function renderCustomerDashboard(data) {
               : value === "P2" ? (row.band_counts?.P1 || 0) + (row.band_counts?.P2 || 0) > 0
                 : !(row.band_counts?.P1 || row.band_counts?.P2),
         },
-      ],
+        deviceKindFilter(data.devices),
+      ].filter(Boolean),
       sort: { col: "priority", dir: "desc" },
-      empty: "No firewall has been reviewed for your company yet.",
-      note: "The latest review of each firewall, most urgent first.",
+      empty: "No device has been reviewed for your company yet.",
+      note: "The latest review of each device (firewall, router or switch), most urgent first.",
       height: 420,
     })}
     ${dashPanel({

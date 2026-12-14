@@ -213,7 +213,7 @@ function renderFindingControls(findings) {
   elements.findingsControls.classList.toggle("hidden", !findings.length);
   const firewalls = [...new Set(findings.map(findingTarget))].sort();
   elements.findingFirewallFilter.innerHTML = [
-    '<option value="all">All firewalls</option>',
+    '<option value="all">All devices</option>',
     ...firewalls.map((name) => `<option value="${escapeAttribute(name)}">${escapeHtml(name)}</option>`),
   ].join("");
   elements.findingFirewallFilter.value = firewalls.includes(state.findingFirewall) ? state.findingFirewall : "all";
@@ -417,7 +417,7 @@ function registerHeader(showCount = true) {
     ${sortable("finding", "Finding")}
     ${sortable("severity", "Severity")}
     <th>Result</th>
-    <th>Firewall</th>
+    <th>Device</th>
     ${showCount ? sortable("instances", "Instances", "count-col") : '<th class="count-col">Rule</th>'}
   </tr></thead>`;
 }
@@ -654,8 +654,13 @@ function renderEvidenceList(finding) {
       const normalized = `${escapeHtml(item.context_name || finding.context_name || "Default")} - ${escapeHtml(
         ruleName || item.location
       )}: ${escapeHtml(item.detail)}`;
-      if (!item.raw_snippet) {
-        return normalized;
+      if (!item.raw_snippet && !item.raw_excerpt?.length) {
+        const note = item.proof_status === "absent_from_export"
+          ? "This evidence concerns a setting absent from the export; there is no configuration line to display."
+          : item.proof_status === "derived"
+          ? "This evidence is derived from configuration analysis; no single configuration line was saved."
+          : "No configuration lines were saved for this evidence. Rescan the original file to regenerate its evidence.";
+        return `${normalized}<p class="muted-text">${note}</p>`;
       }
       // The proof line opens the configuration window on that line. Checking
       // that the export really says this is the reader's job, and without a
@@ -665,17 +670,20 @@ function renderEvidenceList(finding) {
       const relation = finding.rule_relation;
       const role = relation?.earlier.policy_id === item.location ? "shadowing"
         : relation?.later.policy_id === item.location ? "shadowed" : "";
-      const line = item.raw_line_number
-        ? ` <button type="button" class="proof-jump inline-proof" data-inline-line="${escapeAttribute(
-            item.raw_line_number
+      const proofLine = item.raw_line_number || item.raw_excerpt?.find((row) => row.role === "proof")?.number;
+      const line = ` <button type="button" class="proof-jump inline-proof" data-inline-line="${escapeAttribute(
+            proofLine || ""
           )}" data-inline-start="${escapeAttribute(item.rule_start_line || "")}" data-inline-end="${escapeAttribute(
             item.rule_end_line || ""
-          )}" data-inline-role="${role}" title="Show the configuration here">line ${escapeHtml(item.raw_line_number)}</button>`
-        : "";
+          )}" data-inline-role="${role}" title="Show the configuration here">${proofLine ? `line ${escapeHtml(proofLine)}` : "View evidence"}</button>`;
       // A missing setting has no line of its own: the line shown is the block
       // it belongs in, so it is labelled as where to add it, not as proof.
       const label = item.proof_status === "insertion_point" ? "Add it here" : "Config proof";
-      return `${normalized}<br><strong>${label}${line}:</strong> <code>${escapeHtml(item.raw_snippet)}</code><div class="snippet-slot"></div>${proofChain(item)}`;
+      const saved = escapeAttribute(JSON.stringify({
+        lines: item.raw_excerpt || [], snippet: item.raw_snippet || "",
+        line: proofLine, insertion: item.proof_status === "insertion_point",
+      }));
+      return `${normalized}<br><strong>${label}${line}:</strong> <code>${escapeHtml(item.raw_snippet || "")}</code><div class="snippet-slot" data-saved-proof="${saved}"></div>${proofChain(item)}`;
     })
   );
 }
@@ -698,7 +706,8 @@ function proofChain(item) {
     if (!step.line_number) {
       return `<li><span class="proof-tag">Vendor predefined</span> <code>${escapeHtml(step.snippet)}</code> <span class="muted-text">— ${escapeHtml(step.note)}</span></li>`;
     }
-    return `<li><button type="button" class="proof-jump inline-proof" data-inline-line="${escapeAttribute(step.line_number)}" data-inline-start="${escapeAttribute(start)}" data-inline-end="${escapeAttribute(end)}" title="Show the configuration here">line ${escapeHtml(step.line_number)}</button> <code>${escapeHtml(step.snippet)}</code> <span class="muted-text">— ${escapeHtml(step.note)}</span><div class="snippet-slot"></div></li>`;
+    const saved = escapeAttribute(JSON.stringify({ lines: step.excerpt || [], snippet: step.snippet || "", line: step.line_number }));
+    return `<li><button type="button" class="proof-jump inline-proof" data-inline-line="${escapeAttribute(step.line_number)}" data-inline-start="${escapeAttribute(start)}" data-inline-end="${escapeAttribute(end)}" title="Show the configuration here">line ${escapeHtml(step.line_number)}</button> <code>${escapeHtml(step.snippet)}</code> <span class="muted-text">— ${escapeHtml(step.note)}</span><div class="snippet-slot" data-saved-proof="${saved}"></div></li>`;
   });
   return `<div class="proof-chain"><strong>How the rule reaches the port:</strong><ol>${rows.join("")}</ol></div>`;
 }

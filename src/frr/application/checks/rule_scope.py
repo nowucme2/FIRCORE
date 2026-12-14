@@ -364,11 +364,19 @@ class _ServiceCategoryPolicyCheck(DeterministicCheck):
                             # where a service reads as the ports it resolved
                             # to, so the setting is anchored by its keyword and
                             # the resolved values are offered after it for the
-                            # platforms that write the value inline.
-                            config_anchor=[
-                                "set service", "service ",
+                            # platforms that write the value inline -- the
+                            # value that raised the finding first, so a rule
+                            # carrying HTTPS and SMTP is proved by its SMTP
+                            # line.  The loose ``service `` comes last: tried
+                            # earlier, it proved a Sophos rule by its
+                            # Description, "Access to TPB Email service from
+                            # the Internet", not its ``<Service>SMTP</Service>``.
+                            config_anchor=list(dict.fromkeys([
+                                "set service",
+                                *service_value_anchors(matched),
                                 *service_value_anchors(policy.services),
-                            ],
+                                "service ",
+                            ])),
                         )
                     ],
                     title_values={"policy_name": policy.name},

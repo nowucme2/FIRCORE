@@ -27,16 +27,15 @@ rulebase guard correctly refused; the refusal was right and the parser was
 wrong.  A device-group that declares neither rules nor objects is a container
 rather than a review target and is not published as a context.
 
-Not implemented: **device-group hierarchy**.  A child device-group inherits its
-parent's pre-rules, but no export held here declares a parent (none carries
-``dg-meta-data`` or ``device-group-hierarchy``), so the relationship is read
-from nothing and each device-group is treated as flat.  On a nested Panorama
-this under-reports a child's effective rulebase by its parent's rules.
+Device-group ancestry is read from readonly device-group metadata. Inherited
+pre-rules run ancestor first; post-rules run child first. Object definitions
+resolve from shared through ancestors to the child. Invalid ancestry is refused.
 """
 
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from copy import deepcopy
 
 from frr.domain.common_model import (
     AaaSettings,
@@ -224,6 +223,10 @@ def _evaluation_sections(scope: ET.Element | None, shared: ET.Element | None):
             yield node, section
 
 
+class PanoramaHierarchyError(ValueError):
+    """The export cannot establish a reliable effective device-group policy."""
+
+
 class PanosXmlConfig:
     """Everything one XML backup states, indexed for the model builders."""
 
@@ -240,11 +243,64 @@ class PanosXmlConfig:
         #: rulebase paths below them are the same ``pre-``/``post-rulebase``
         #: shapes, so only the enumeration of scopes differs.
         self.device_groups = _entries(self.device, "device-group") if self.device is not None else []
+        self.group_by_name = {entry.get("name", ""): entry for entry in self.device_groups}
+        self.group_parents: dict[str, str] = {}
+        metadata = root.findall("./readonly/devices/entry/device-group/entry")
+        metadata += root.findall("./readonly/dg-meta-data/dginfo/entry")
+        for entry in [*self.device_groups, *metadata]:
+            parent = _text(entry, "parent-dg")
+            name = entry.get("name", "")
+            if parent and parent != "shared":
+                if name in self.group_parents and self.group_parents[name] != parent:
+                    raise PanoramaHierarchyError(f"Conflicting Panorama parents for device-group {name!r}")
+                self.group_parents[name] = parent
+
+    def group_lineage(self, scope: ET.Element) -> list[ET.Element]:
+        """Root-to-child lineage, refusing missing parents and cycles."""
+        lineage: list[ET.Element] = []
+        name = scope.get("name", "")
+        seen: set[str] = set()
+        while name:
+            if name in seen:
+                raise PanoramaHierarchyError(f"Cyclic Panorama device-group hierarchy at {name!r}")
+            seen.add(name)
+            if name not in self.group_by_name:
+                raise PanoramaHierarchyError(f"Panorama parent device-group {name!r} is missing from the export")
+            lineage.append(self.group_by_name[name])
+            name = self.group_parents.get(name, "")
+        return list(reversed(lineage))
+
+    def effective_group(self, scope: ET.Element) -> ET.Element:
+        """Build a private effective scope without modifying the source tree."""
+        lineage = self.group_lineage(scope)
+        effective = ET.Element("entry", dict(scope.attrib))
+        # Both object kinds share a namespace: a child can replace an inherited
+        # address with a group (and similarly a service with a service group).
+        for kinds in (("address", "address-group"), ("service", "service-group")):
+            objects: dict[str, tuple[str, ET.Element]] = {}
+            for node in [self.shared, *lineage]:
+                for kind in kinds:
+                    for entry in _entries(node, kind):
+                        objects[entry.get("name", "")] = (kind, entry)
+            for kind in kinds:
+                block = ET.SubElement(effective, kind)
+                block.extend(deepcopy(entry) for tag, entry in objects.values() if tag == kind)
+        for section, nodes in (
+            ("pre-rulebase", lineage),
+            ("rulebase", [scope]),
+            ("post-rulebase", list(reversed(lineage))),
+        ):
+            block = ET.SubElement(effective, section)
+            for kind in ("security", "nat"):
+                rules = ET.SubElement(ET.SubElement(block, kind), "rules")
+                for node in nodes:
+                    rules.extend(deepcopy(entry) for entry in _entries(node, f"{section}/{kind}/rules"))
+        return effective
 
     @property
     def is_panorama(self) -> bool:
         """A Panorama backup declares device-groups and no vsys of its own."""
-        return bool(self.device_groups) and not self.vsys_entries
+        return bool(self.device_groups or _entries(self.device, "template")) and not self.vsys_entries
 
     def scope_declares_policy(self, scope: ET.Element | None) -> bool:
         """Whether a scope carries anything worth reviewing.
@@ -762,6 +818,7 @@ class PanosXmlConfig:
                         logging_enabled=(_text(entry, "log-end") or "yes").lower() == "yes"
                         or _yes(entry, "log-start"),
                         disabled=_yes(entry, "disabled"),
+                        schedule=_text(entry, "schedule"),
                         sequence=sequence,
                         # One name for the whole sequence: pre-, local and
                         # post-rules are one list to the device.
@@ -835,7 +892,11 @@ def parse_panos_xml(config_text: str, raw_hash: str = "") -> tuple[PanosXmlConfi
     if config.vsys_entries:
         scopes, scope_kind = config.vsys_entries, "vsys"
     elif config.device_groups:
-        populated = [entry for entry in config.device_groups if config.scope_declares_policy(entry)]
+        populated = [
+            entry for entry in config.device_groups
+            if any(config.scope_declares_policy(node) for node in config.group_lineage(entry))
+            or config.scope_declares_policy(config.shared)
+        ]
         scopes, scope_kind = (populated or [None]), "device-group"
     else:
         scopes, scope_kind = [None], "vsys"
@@ -843,6 +904,8 @@ def parse_panos_xml(config_text: str, raw_hash: str = "") -> tuple[PanosXmlConfi
     contexts: list[CommonFirewallModel] = []
     for scope in scopes:
         name = scope.get("name") if scope is not None else (config.hostname or "vsys1")
+        if scope is not None and scope_kind == "device-group":
+            scope = config.effective_group(scope)
         # Every device-group is a review target in its own right, including the
         # only one, because its rules belong to the managed firewalls rather
         # than to Panorama itself.
@@ -873,9 +936,9 @@ def parse_panos_xml(config_text: str, raw_hash: str = "") -> tuple[PanosXmlConfi
             interfaces=scoped_interfaces,
             zones=sorted({zone.name for zone in zones}),
             zone_details=zones,
-            address_objects=[*shared_addresses, *config.addresses(scope)],
-            object_groups=[*shared_groups, *config.groups(scope)],
-            service_objects=[*shared_services, *config.services(scope)],
+            address_objects=([] if scope_kind == "device-group" else shared_addresses) + config.addresses(scope),
+            object_groups=([] if scope_kind == "device-group" else shared_groups) + config.groups(scope),
+            service_objects=([] if scope_kind == "device-group" else shared_services) + config.services(scope),
             security_policies=config.security_rules(scope, config.shared),
             nat_policies=config.nat_rules(scope, config.shared),
             routes=routes,
@@ -893,4 +956,20 @@ def parse_panos_xml(config_text: str, raw_hash: str = "") -> tuple[PanosXmlConfi
             high_availability=config.high_availability(),
         )
         contexts.append(model)
+    for template in _entries(config.device, "template"):
+        template_config = template.find("config")
+        if template_config is None:
+            continue
+        parsed = parse_panos_xml(ET.tostring(template_config, encoding="unicode"), raw_hash)
+        if parsed is None:
+            continue
+        for model in parsed[1]:
+            model.device_name = device_name
+            model.device_type = "Palo Alto Networks Panorama Template"
+            model.context_name = f"{template.get('name', 'template')}/{model.context_name or 'device'}"
+            model.context_type = "template"
+            model.parent_device_name = device_name
+            model.is_virtual = True
+            model.os_version = model.os_version or config.version
+            contexts.append(model)
     return config, contexts

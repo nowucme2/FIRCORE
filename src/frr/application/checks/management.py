@@ -206,7 +206,7 @@ class AdminLineWithoutTimeoutCheck(DeterministicCheck):
                     evidence=[
                         Evidence(
                             location=f"system_settings.lines.{line_name}",
-                            detail=f"'{line_name}' configures no 'exec-timeout', so an idle "
+                            detail=f"'{line_name}' configures no idle timeout (exec-timeout / idle-timeout), so an idle "
                             "administrative session is never closed.",
                         )
                     ],

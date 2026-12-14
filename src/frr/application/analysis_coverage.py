@@ -14,11 +14,18 @@ EXPORT_GUIDANCE = {
     FirewallVendor.SONICWALL: "Provide a complete SonicOS configuration export containing interfaces, zones, objects, NAT and access rules.",
     FirewallVendor.PFSENSE: "Provide the full config.xml plus generated PF rules when interface and floating-rule direction must be proven.",
     FirewallVendor.OPNSENSE: "Provide the full config.xml plus generated PF rules when interface and floating-rule direction must be proven.",
+    FirewallVendor.ARISTA_EOS: "Provide the complete 'show running-config' output, including interfaces, VLANs, spanning-tree, access lists, routing protocols and management settings.",
+    FirewallVendor.HUAWEI_VRP: "Provide the complete 'display current-configuration' output, including interfaces, VLANs, STP, ACLs, routing protocols, AAA and management settings.",
+    FirewallVendor.ARUBA: "Provide the complete 'show running-config' output (ArubaOS-Switch / ProCurve or AOS-CX), including VLANs, interfaces, spanning-tree, DHCP snooping, ACLs and management settings.",
+    FirewallVendor.JUNIPER_JUNOS: "Provide 'show configuration | display set' including interfaces, VLANs, protocols (OSPF, BGP, RSTP), firewall filters and system settings.",
     FirewallVendor.UNKNOWN: "Provide a complete, unredacted vendor configuration export and identify the firewall vendor and software version.",
 }
 
 UNSUPPORTED = {
-    FirewallVendor.PALO_ALTO: ["Panorama pre/post-rule ordering from all export variants", "Complete XML schema coverage"],
+    FirewallVendor.PALO_ALTO: [
+        "Complete PAN-OS XML schema coverage, including every policy type and security-profile setting",
+        "Live session behaviour, rule hit counts, dynamic routing state and current external/dynamic address-list membership",
+    ],
     FirewallVendor.JUNIPER_SRX: ["All hierarchical configuration variants", "Complete routing-instance path simulation"],
     FirewallVendor.CHECK_POINT: ["Management API package/layer semantics without API export", "Anti-spoofing topology without gateway data"],
     FirewallVendor.CISCO_FIREPOWER: ["FMC deployment metadata without FMC export", "Complete nested API/JSON schema coverage"],
@@ -61,6 +68,18 @@ class AnalysisCoverageBuilder:
         confidence, status = ("high", "strong-evidence") if score >= 80 else ("moderate", "partial-evidence") if score >= 50 else ("limited", "limited-evidence")
         gaps = [item.gap for item in areas if item.gap]
         recommendations = [EXPORT_GUIDANCE[inventory.vendor]]
+        unsupported = list(UNSUPPORTED.get(inventory.vendor, []))
+        if any(context.context_type in {"device-group", "template"} for context in contexts):
+            unsupported.extend([
+                "Panorama template/template-stack merging, variables and per-device local overrides are not resolved",
+                "Per-firewall rule targets, schedules and App-ID/User-ID runtime matching are not simulated",
+                "A device-group policy review does not prove a managed firewall's final deployed configuration or forwarding path",
+            ])
+            recommendations.append(
+                "Include readonly device-group parent metadata in the full Panorama XML backup. "
+                "Also review each managed firewall's effective running configuration for network, "
+                "template and local override checks; supply operational data for runtime validation."
+            )
         if counts["policies"] and counts["bound_policies"] < counts["policies"]:
             recommendations.append("Include rulebase attachment, source/destination zone, interface and direction metadata for every policy.")
         if counts["vlans"] and counts["zones"] == 0:
@@ -75,7 +94,7 @@ class AnalysisCoverageBuilder:
             areas=areas,
             gaps=gaps,
             recommendations=recommendations,
-            unsupported_capabilities=UNSUPPORTED.get(inventory.vendor, []),
+            unsupported_capabilities=unsupported,
         )
 
     def _counts(self, contexts: list[CommonFirewallModel]) -> dict[str, int]:

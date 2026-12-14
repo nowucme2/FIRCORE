@@ -85,7 +85,9 @@ def _kind_from_vendor(vendor: str | None) -> str:
     """Records made before device kinds were kept: firewall platforms are firewalls."""
     if not vendor:
         return "device"
-    return "device" if vendor == "cisco_ios" else "firewall"
+    from frr.application.entities import NETWORK_DEVICE_VENDORS
+
+    return "device" if vendor in NETWORK_DEVICE_VENDORS else "firewall"
 
 
 def _latest_per_device(records: list[ScanRecord]) -> list[ScanRecord]:

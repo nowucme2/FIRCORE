@@ -50,6 +50,12 @@ class ServiceCategory:
     #: export did not define. Kept separate from ``ports`` because there is no
     #: port to state alongside them.
     names: frozenset[str] = field(default_factory=frozenset)
+    #: Word tokens that turn a matched name into its encrypted variant.  Sophos
+    #: ships ``SMTP(S)`` (SMTPS, tcp/465) and exports name only the service, so
+    #: its tokens ``{smtp, s}`` matched clear-text SMTP; one real SFOS export
+    #: raised ``SMTP(S)`` and ``SMTP_SECURE`` as clear text on 6 mail rules.
+    #: A name match carrying one of these is not taken as the clear protocol.
+    secure_markers: frozenset[str] = field(default_factory=frozenset)
     note: str = ""
 
     @property
@@ -129,6 +135,7 @@ CLEAR_TEXT = ServiceCategory(
             "rsh", "rexec", "syslog", "rsync", "vnc", "x11",
         }
     ),
+    secure_markers=frozenset({"s", "secure", "ssl", "tls", "starttls", "encrypted"}),
     note="Protocols that carry credentials or payload without transport encryption.",
 )
 

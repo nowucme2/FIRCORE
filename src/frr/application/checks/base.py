@@ -29,8 +29,8 @@ def is_layer2_port(interface) -> bool:
 #: A check names the statement it read so the report can quote that line rather
 #: than the best-scoring line that happens to share a word with the finding.
 _SERVICE_STATEMENTS = {
-    "telnet": ["set admin-telnet", "telnet", "transport input", "set allowaccess"],
-    "http": ["set admin-http", "ip http server", "http server", "http", "set allowaccess"],
+    "telnet": ["set admin-telnet", "telnet", "transport input", "set allowaccess", "management telnet"],
+    "http": ["set admin-http", "ip http server", "http server", "http", "set allowaccess", "management api http-commands", "protocol http"],
     "https": ["set admin-https", "ip http secure-server", "http server", "set allowaccess"],
     "ssh": ["set admin-ssh", "ssh", "ip ssh", "set allowaccess"],
     "snmp": ["snmp-server", "set allowaccess", "config system snmp"],

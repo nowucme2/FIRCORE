@@ -14,7 +14,7 @@
     ["intake", "checking the file is a configuration export"],
     ["detect vendor", "matching vendor signatures"],
     ["grep", "reading rules, objects, interfaces, NAT, VPN"],
-    ["normalise", "writing the common firewall model"],
+    ["normalise", "writing the common device model"],
     ["integrity", "rules read against rules in the file"],
     ["resolve objects", "names → addresses and ports"],
     ["rule engine", "running the deterministic policies"],
@@ -27,7 +27,7 @@
     ["intake", "checking the file is a configuration export"],
     ["detect vendor", "matching vendor signatures"],
     ["grep", "reading the new configuration"],
-    ["normalise", "writing the common firewall model"],
+    ["normalise", "writing the common device model"],
     ["rule engine", "running the deterministic policies"],
     ["match baseline", "finding each original finding again"],
     ["verify", "resolved or still present"],
@@ -41,6 +41,7 @@
     fortinet_fortigate: "Fortinet FortiGate", palo_alto_networks: "Palo Alto PAN-OS", cisco_asa: "Cisco ASA", cisco_firepower: "Cisco Firepower",
     cisco_ios: "Cisco IOS / NX-OS", juniper_srx: "Juniper SRX", sonicwall: "SonicWall SonicOS", sophos_firewall: "Sophos Firewall",
     check_point: "Check Point Gaia", pfsense: "pfSense", opnsense: "OPNsense",
+    arista_eos: "Arista EOS", huawei_vrp: "Huawei VRP", aruba_switch: "Aruba / HPE switch", juniper_junos: "Juniper Junos (EX/MX)",
   };
 
   let active = null;

@@ -9,12 +9,16 @@ from frr.domain.common_model import (
 )
 from frr.infrastructure.parsers.base import VendorParser, normalize_capture
 from frr.infrastructure.parsers.checkpoint.parser import CheckPointParser
+from frr.infrastructure.parsers.arista_eos.parser import AristaEosParser
+from frr.infrastructure.parsers.aruba.parser import ArubaSwitchParser
 from frr.infrastructure.parsers.cisco_asa.parser import CiscoAsaParser
 from frr.infrastructure.parsers.cisco_ios.parser import CiscoIosParser
 from frr.infrastructure.parsers.fortinet.parser import FortinetParser
 from frr.infrastructure.parsers.generic import HeuristicParser
 from frr.infrastructure.parsers.ha_detection import attach_high_availability
 from frr.infrastructure.parsers.hardening import attach_hardening
+from frr.infrastructure.parsers.huawei_vrp.parser import HuaweiVrpParser
+from frr.infrastructure.parsers.juniper_junos.parser import JuniperJunosParser
 from frr.infrastructure.parsers.juniper_srx.parser import JuniperSrxParser, count_junos_policies
 from frr.infrastructure.parsers.palo_alto.parser import PaloAltoParser
 from frr.infrastructure.parsers.password_policy_text import attach_password_policy
@@ -175,4 +179,11 @@ def default_parsers() -> list[VendorParser]:
         SonicWallParser(),
         pfsense_parser(),
         opnsense_parser(),
+        # Switch and router platforms (2026-12-10).  Each claims a file only
+        # on markers no firewall export carries, with a strength above the
+        # Cisco IOS and Junos SRX parsers whose generic markers it shares.
+        AristaEosParser(),
+        HuaweiVrpParser(),
+        ArubaSwitchParser(),
+        JuniperJunosParser(),
     ]
