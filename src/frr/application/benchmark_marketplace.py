@@ -3,9 +3,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
-from urllib.request import Request, urlopen
 
 from frr.application.benchmark_catalog import AKIE_BENCHMARK_SOURCE_PATH
+from frr.infrastructure.https import fetch
 
 DEFAULT_MARKETPLACE_ROOT = Path(__file__).resolve().parents[3] / "knowledge_base" / "benchmark_marketplace"
 
@@ -147,9 +147,7 @@ class BenchmarkMarketplaceService:
     def _download(self, url: str) -> bytes:
         if url.startswith("file://"):
             return Path(url.removeprefix("file://")).read_bytes()
-        request = Request(url, headers={"User-Agent": "FRR-Benchmark-Marketplace/1.0"})
-        with urlopen(request, timeout=30) as response:
-            return response.read()
+        return fetch(url, timeout=30, user_agent="FICORE-Benchmark-Marketplace/1.0")
 
     def _store_raw(self, source_id: str, checksum: str, content: bytes) -> Path:
         target_dir = self.raw_root / _safe(source_id)

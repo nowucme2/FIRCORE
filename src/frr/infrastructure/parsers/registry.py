@@ -7,10 +7,10 @@ from frr.domain.common_model import (
     ParsedFirewallInventory,
     SecurityPolicy,
 )
-from frr.infrastructure.parsers.base import VendorParser, normalize_capture
-from frr.infrastructure.parsers.checkpoint.parser import CheckPointParser
 from frr.infrastructure.parsers.arista_eos.parser import AristaEosParser
 from frr.infrastructure.parsers.aruba.parser import ArubaSwitchParser
+from frr.infrastructure.parsers.base import VendorParser, normalize_capture
+from frr.infrastructure.parsers.checkpoint.parser import CheckPointParser
 from frr.infrastructure.parsers.cisco_asa.parser import CiscoAsaParser
 from frr.infrastructure.parsers.cisco_ios.parser import CiscoIosParser
 from frr.infrastructure.parsers.fortinet.parser import FortinetParser

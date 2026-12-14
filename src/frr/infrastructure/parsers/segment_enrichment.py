@@ -254,10 +254,23 @@ def _object_groups(model: CommonFirewallModel, text: str, vendor: FirewallVendor
         if current_address:
             host = re.match(r"host\s+(\S+)", line, re.I)
             subnet = re.match(r"subnet\s+(\S+)\s+(\S+)", line, re.I)
+            # ``range A B`` and ``fqdn [v4|v6] NAME`` were not read, so the
+            # object kept the parser's placeholder.  Every such object then
+            # carried the same value: 329 range objects on one FTD export all
+            # "matched" one another, which made unrelated rules look like
+            # shadows and sent the ordering analysis pairwise over them.
+            address_range = re.match(r"range\s+(\S+)\s+(\S+)", line, re.I)
+            fqdn = re.match(r"fqdn\s+(?:v4\s+|v6\s+)?(\S+)", line, re.I)
             if host:
                 addresses[current_address] = AddressObject(name=current_address, value=host.group(1))
             elif subnet:
                 addresses[current_address] = AddressObject(name=current_address, value=_network(subnet.group(1), subnet.group(2)))
+            elif address_range:
+                addresses[current_address] = AddressObject(
+                    name=current_address, value=f"{address_range.group(1)}-{address_range.group(2)}"
+                )
+            elif fqdn:
+                addresses[current_address] = AddressObject(name=current_address, value=fqdn.group(1).lower())
         if current_group:
             member = re.match(r"(?:group-object|network-object object)\s+(\S+)", line, re.I)
             host = re.match(r"network-object host\s+(\S+)", line, re.I)

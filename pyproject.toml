@@ -20,6 +20,10 @@ dependencies = [
     # Draws the proof-of-concept excerpts embedded in the DOCX report.
     "pillow>=10.1",
     "openpyxl>=3.1.0",
+    # Knowledge-base downloads: trust the operating-system certificate store
+    # (company HTTPS proxies) with the Mozilla roots as fallback.
+    "truststore>=0.9",
+    "certifi>=2024.2.2",
 ]
 
 [project.optional-dependencies]

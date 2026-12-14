@@ -8,8 +8,44 @@ from frr.domain.findings import (
 )
 
 
+def _index(items, *keys) -> dict[str, list[tuple[int, object]]]:
+    """Items by each lower-cased key value, with their position kept.
+
+    Every link used to be found by scanning the whole object, group, service,
+    NAT, VPN and route list once per rule: rules times objects, which on the
+    9 MB FTD export here was most of a review that took over twenty minutes.
+    The position lets a lookup return links in the order the scan did.
+    """
+    index: dict[str, list[tuple[int, object]]] = {}
+    for position, item in enumerate(items):
+        for key in keys:
+            value = getattr(item, key, None)
+            if value:
+                bucket = index.setdefault(value.lower(), [])
+                if not bucket or bucket[-1][0] != position:
+                    bucket.append((position, item))
+    return index
+
+
+def _lookup(index: dict[str, list[tuple[int, object]]], names) -> list:
+    found: dict[int, object] = {}
+    for name in names:
+        for position, item in index.get(name, ()):
+            found[position] = item
+    return [found[position] for position in sorted(found)]
+
+
 class RelationshipEngine:
     def build(self, model: CommonFirewallModel) -> RelationshipSummary:
+        self._indexes = {
+            "address": _index(model.address_objects, "name"),
+            "group": _index(model.object_groups, "name"),
+            "service": _index(model.service_objects, "name"),
+            "zone": _index([i for i in model.interfaces if i.zone], "zone"),
+            "nat": _index(model.nat_policies, "source", "destination"),
+            "vpn": _index(model.vpn_configuration, "name", "peer"),
+            "route": _index(model.routes, "destination", "interface"),
+        }
         policies = [self._policy_relationship(model, policy) for policy in model.security_policies]
         total_links = sum(self._link_count(policy) for policy in policies)
         segments = self._topology_segments(model)
@@ -134,8 +170,7 @@ class RelationshipEngine:
                 name=interface.name,
                 detail=f"Zone {interface.zone or 'unassigned'}, IP {interface.ip_address or 'not set'}",
             )
-            for interface in model.interfaces
-            if interface.zone and interface.zone.lower() in normalized_zones
+            for interface in _lookup(self._indexes["zone"], normalized_zones)
         ]
 
     def _object_links(
@@ -146,8 +181,7 @@ class RelationshipEngine:
         normalized_names = {name.lower() for name in names}
         links = [
             RelationshipLink(link_type="object", name=obj.name, detail=obj.value)
-            for obj in model.address_objects
-            if obj.name.lower() in normalized_names
+            for obj in _lookup(self._indexes["address"], normalized_names)
         ]
         links.extend(
             RelationshipLink(
@@ -155,8 +189,7 @@ class RelationshipEngine:
                 name=group.name,
                 detail=", ".join(group.members) or "No members extracted.",
             )
-            for group in model.object_groups
-            if group.name.lower() in normalized_names
+            for group in _lookup(self._indexes["group"], normalized_names)
         )
         return links
 
@@ -172,8 +205,7 @@ class RelationshipEngine:
                 name=service.name,
                 detail=f"{service.protocol}/{service.port or 'any'}",
             )
-            for service in model.service_objects
-            if service.name.lower() in normalized_names
+            for service in _lookup(self._indexes["service"], normalized_names)
         ]
 
     def _nat_links(
@@ -189,8 +221,7 @@ class RelationshipEngine:
                     f"destination {nat.destination or 'any'}"
                 ),
             )
-            for nat in model.nat_policies
-            if self._matches_any(policy_values, [nat.source, nat.destination])
+            for nat in _lookup(self._indexes["nat"], policy_values)
         ]
 
     def _vpn_links(
@@ -203,8 +234,7 @@ class RelationshipEngine:
                 name=vpn.name,
                 detail=f"Peer {vpn.peer or 'not set'}, {'enabled' if vpn.enabled else 'disabled'}",
             )
-            for vpn in model.vpn_configuration
-            if self._matches_any(policy_values, [vpn.name, vpn.peer])
+            for vpn in _lookup(self._indexes["vpn"], policy_values)
         ]
 
     def _route_links(
@@ -217,9 +247,11 @@ class RelationshipEngine:
                 name=route.destination,
                 detail=f"Gateway {route.gateway}, interface {route.interface or 'unassigned'}",
             )
-            for route in model.routes
-            if self._contains_any(policy.sources + policy.destinations)
-            or self._matches_any(policy_values, [route.destination, route.interface])
+            for route in (
+                model.routes[:5]
+                if self._contains_any(policy.sources + policy.destinations)
+                else _lookup(self._indexes["route"], policy_values)
+            )
         ][:5]
 
     def _policy_values(self, policy: SecurityPolicy) -> set[str]:

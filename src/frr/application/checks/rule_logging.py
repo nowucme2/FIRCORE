@@ -186,14 +186,28 @@ class WeakSyslogSeverityCheck(DeterministicCheck):
     Cisco severities run 0 (emergency) to 7 (debug) and a destination keeps
     everything at or below its number.  Authentication failures and
     configuration changes are logged at 5 (notification) and 6
-    (informational), so a destination set below 5 silently drops the record an
-    investigation would need.
+    (informational), so a remote collector below 6, or a local destination
+    below 5, silently drops the record an investigation would need.
     """
 
     id = "FRR-LOG-003"
     scope = "device"
 
+    #: Local destinations (console, terminal, buffer) are read by whoever is
+    #: logged in and are often turned down deliberately; below notifications
+    #: they lose configuration-change records.
     _MINIMUM = 5
+    #: A remote collector is the record an investigation relies on.  Failed
+    #: administrator logins are severity 6 on Cisco (ASA 113015, 605004) and on
+    #: most platforms, so a collector at 5 keeps the success and drops the
+    #: failure.  CIS and Nipper both require informational for syslog hosts.
+    _REMOTE_MINIMUM = 6
+    _REMOTE = ("host ", "loghost ", "syslog ", "server ")
+
+    def _minimum(self, destination: str) -> int:
+        name = destination.lower()
+        remote = name == "trap" or name.startswith(self._REMOTE)
+        return self._REMOTE_MINIMUM if remote else self._MINIMUM
 
     def run(self, model: CommonFirewallModel) -> list[Finding]:
         if not self.enabled:
@@ -201,20 +215,22 @@ class WeakSyslogSeverityCheck(DeterministicCheck):
         weak = {
             destination: level
             for destination, level in model.syslog.severities.items()
-            if level < self._MINIMUM
+            if level < self._minimum(destination)
         }
         if not weak:
             return []
-        detail = ", ".join(f"{name} at severity {level}" for name, level in sorted(weak.items()))
+        detail = ", ".join(
+            f"{name} at severity {level} (needs {self._minimum(name)})" for name, level in sorted(weak.items())
+        )
         return [
             self.finding(
                 finding_id=self.id,
                 evidence=[
                     Evidence(
                         location="syslog.severities",
-                        detail=f"Log destination(s) below severity {self._MINIMUM}: {detail}.  "
-                        "Authentication failures and configuration changes are recorded at "
-                        "severity 5 and 6 and will not reach these destinations.",
+                        detail=f"Log destination(s) below the required severity: {detail}.  "
+                        "Configuration changes are recorded at severity 5 and failed logins at "
+                        "severity 6, and will not reach these destinations.",
                     )
                 ],
             )

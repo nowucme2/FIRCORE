@@ -91,11 +91,35 @@ class ObjectExpansionEngine:
                 groups[key] = item
         return address, services, groups
 
+    def _memo(self, model) -> dict:
+        """Top-level resolutions for one model.
+
+        A rule names an object or group; what it expands to depends only on
+        the model, not on the rule.  The same group was expanded again for
+        every rule that named it, and again by each pass that expands (the
+        summary, the expanded model, reachability): on a 38,771-rule FTD
+        export that was most of two minutes.  Held with the model itself so a
+        recycled ``id`` can never return another model's values.
+        """
+        held = getattr(self, "_memo_cache", None)
+        if held is None or held[0] is not model:
+            held = self._memo_cache = (model, {})
+        return held[1]
+
     def _expand(self, model, names, role, diagnostics):
         address, services, groups = self._indexes(model, role)
+        memo = self._memo(model)
         values = []
         for name in names:
-            values.extend(self._resolve(name, role, address, services, groups, [], diagnostics, False))
+            cached = memo.get((role, name))
+            if cached is None:
+                found: list[str] = []
+                cached = memo[(role, name)] = (
+                    self._resolve(name, role, address, services, groups, [], found, False),
+                    found,
+                )
+            values.extend(cached[0])
+            diagnostics.extend(cached[1])
         deduplicated = {}
         for item in values:
             deduplicated.setdefault((item.value.lower(), tuple(item.provenance)), item)

@@ -1,5 +1,6 @@
 import ipaddress
 import re
+from bisect import bisect_right
 
 from frr.application.flow_semantics import _network_from_pair, _port_spans, plausible_range
 from frr.application.rule_catalog import RuleCatalog
@@ -264,6 +265,8 @@ class PolicyConflictEngine:
         # caching at all: on a 1,895-rule export the quadratic asked the same
         # questions 24 million times.
         self._overlap_cache: dict[tuple[str, str, str], bool] = {}
+        self._span_cache: dict[int, tuple] = {}
+        self._work = 0
         self._covers_cache: dict[tuple[str, str, str], bool] = {}
 
     def _prepare(self, policy) -> tuple[list, list, list]:
@@ -278,10 +281,24 @@ class PolicyConflictEngine:
     #: comparisons (a few seconds); the 8,842-rule ACL on a real ASA here is
     #: thirty-nine million and the review does not return at all.
     MAX_SCOPE_POLICIES = 2000
+    #: Value comparisons one scope may spend.  Rule counts alone do not bound
+    #: the work once object groups are expanded: on a 38,771-rule FTD export
+    #: every scope was under the rule limit, yet rules carrying expanded groups
+    #: of hundreds of members made the pass run for over twenty minutes and
+    #: hold 3.5 GB.  Past the budget the scope is reported as partly assessed.
+    #: Single-network address lists are answered by binary search
+    #: (``_span_index``) and cost one unit per value, so the budget is spent
+    #: only by lists that need the pairwise scan.
+    MAX_SCOPE_WORK = 60_000_000
+    #: Partial overlaps kept per scope, a memory guard only: the largest real
+    #: FortiGate policy tested (1,434 rules) has 7,950 and every one is kept.
+    #: Past it the rest are counted rather than stored.
+    MAX_PARTIAL_PER_SCOPE = 50_000
 
     def build(self, contexts: list[CommonFirewallModel]) -> PolicyConflictSummary:
         conflicts = []
         not_analysed: list[str] = []
+        self._uncounted_partial = 0
         for model in contexts:
             if any(policy.position is None for policy in model.security_policies):
                 assign_positions(model)
@@ -304,11 +321,19 @@ class PolicyConflictEngine:
                         "not assessed in this rulebase"
                     )
                     continue
-                self._compare_scope(model, scoped, conflicts)
+                stopped = self._compare_scope(model, scoped, conflicts)
+                if stopped:
+                    label = self._scope_label(model, scoped[0])
+                    not_analysed.append(
+                        f"{label}: rule-ordering analysis stopped at rule {stopped} of {len(scoped)} "
+                        f"after {self.MAX_SCOPE_WORK:,} address and service comparisons (expanded "
+                        "object groups); shadowing and action conflicts below that rule were not assessed"
+                    )
         counts = {kind: len([item for item in conflicts if item.conflict_type == kind]) for kind in ("full-shadow", "partial-shadow", "action-conflict")}
+        counts["partial-shadow"] += self._uncounted_partial
         return PolicyConflictSummary(conflicts=conflicts, type_counts=counts, not_analysed=not_analysed)
 
-    def _compare_scope(self, model, policies, conflicts) -> None:
+    def _compare_scope(self, model, policies, conflicts) -> int | None:
             prepared = {id(policy): self._prepare(policy) for policy in policies}
             schedules = {item.name: item for item in getattr(model, "schedules", None) or []}
             # A rule whose schedule has ended takes no traffic, so it cannot
@@ -316,7 +341,12 @@ class PolicyConflictEngine:
             # intent (time-limited access) is what an always-on rule defeats.
             inactive = inactive_policy_ids(model)
             outline = {key: tuple(_Outline(values) for values in dims) for key, dims in prepared.items()}
+            self._work = 0
+            self._span_cache = {}
+            partial_kept = 0
             for index, later in enumerate(policies):
+                if self._work > self.MAX_SCOPE_WORK:
+                    return index + 1
                 later_dims = prepared[id(later)]
                 later_outline = outline[id(later)]
                 for earlier in policies[:index]:
@@ -350,6 +380,10 @@ class PolicyConflictEngine:
                         conflict_type = "full-shadow"
                     else:
                         conflict_type = "partial-shadow"
+                        partial_kept += 1
+                        if partial_kept > self.MAX_PARTIAL_PER_SCOPE:
+                            self._uncounted_partial += 1
+                            continue
                     scope = self._scope_label(model, earlier)
                     conflicts.append(
                         PolicyConflict(
@@ -549,7 +583,72 @@ class PolicyConflictEngine:
     #: bought nothing and cost the whole quadratic.
     MAX_OVERLAP_SAMPLES = 8
 
+    def _span_index(self, values):
+        """Sorted single-span addresses of a value list, or ``None``.
+
+        Only a list whose every value is exactly one readable network (no
+        ``any``, no unread name) qualifies.  For such a list "some earlier
+        value overlaps this one" and "some earlier value contains this one"
+        are interval questions: sorted by first address, with the running
+        maximum of last addresses, each is a binary search.  The pairwise scan
+        it replaces was the whole cost of a review once object groups expanded
+        into hundreds of hosts per rule.
+        """
+        cached = self._span_cache.get(id(values))
+        if cached is not None and cached[0] is values:
+            return cached[1]
+        index = None
+        if values and all(not v.is_any and not v.names and len(v.spans) == 1 for v in values):
+            by_version: dict[int, list[tuple[int, int]]] = {}
+            for value in values:
+                version, first, last = value.spans[0]
+                by_version.setdefault(version, []).append((first, last))
+            index = {}
+            for version, items in by_version.items():
+                items.sort()
+                running, highest = [], -1
+                for _first, last in items:
+                    highest = max(highest, last)
+                    running.append(highest)
+                index[version] = ([first for first, _ in items], running)
+        self._span_cache[id(values)] = (values, index)
+        return index
+
+    def _dimension_spans(self, earlier, later, index):
+        """``_dimension`` for two single-span address lists; same result."""
+        overlaps: list[str] = []
+        covers_all = True
+        for later_value in later:
+            version, low, high = later_value.spans[0]
+            matched = covered = False
+            entry = index.get(version)
+            if entry:
+                firsts, running = entry
+                reach = bisect_right(firsts, high)
+                matched = reach > 0 and running[reach - 1] >= low
+                if matched:
+                    start = bisect_right(firsts, low)
+                    covered = start > 0 and running[start - 1] >= high
+            if matched and len(overlaps) < self.MAX_OVERLAP_SAMPLES:
+                # The samples, in the order the pairwise scan found them.
+                for earlier_value in earlier:
+                    span = earlier_value.spans[0]
+                    if span[0] == version and span[1] <= high and low <= span[2]:
+                        overlaps.append(f"{earlier_value.raw} \u2229 {later_value.raw}")
+                        if len(overlaps) >= self.MAX_OVERLAP_SAMPLES:
+                            break
+                self._work += len(earlier)
+            self._work += 1
+            if not matched or not covered:
+                covers_all = False
+        return bool(overlaps), covers_all, list(dict.fromkeys(overlaps))
+
     def _dimension(self, earlier, later, kind):
+        if kind == "address":
+            index = self._span_index(earlier)
+            if index is not None and self._span_index(later) is not None:
+                return self._dimension_spans(earlier, later, index)
+        self._work += len(earlier) * len(later)
         overlaps = []
         covers_all = True
         for later_value in later:

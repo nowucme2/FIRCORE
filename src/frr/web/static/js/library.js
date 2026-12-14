@@ -224,7 +224,9 @@ function renderKnowledgeSource(source, version) {
         )}</p>
         <small>${escapeHtml(source.access_notes || "")}</small>
       </div>
-      <span class="status-badge">${escapeHtml(version?.version || "not loaded")}</span>
+      <span class="status-badge" title="${escapeAttribute(
+        version ? "Loaded version" : "Listed as a reference. No document has been imported for this source yet."
+      )}">${escapeHtml(version?.version || "reference only")}</span>
     </article>
   `;
 }

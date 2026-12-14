@@ -777,6 +777,7 @@ class FortinetParser(VendorParser):
 
     def _parse_interfaces(self, lines: list[str]) -> list[Interface]:
         interfaces: list[Interface] = []
+        members: dict[str, str] = {}
         for name, block in self._config_edit_blocks(lines, "config system interface"):
             ip = self._setting(block, "ip")
             status = (self._setting(block, "status") or "up").lower()
@@ -808,6 +809,14 @@ class FortinetParser(VendorParser):
                     network_prefixes=prefixes,
                 )
             )
+            if (self._setting(block, "type") or "").lower() in {"aggregate", "redundant"}:
+                members.update({member: interfaces[-1].name for member in self._setting_values(block, "member")})
+        # An aggregate or redundant interface holds the address and the zone;
+        # its member ports carry its traffic with neither, and read as idle
+        # unless they point at it.
+        for interface in interfaces:
+            if interface.name in members and not interface.parent_interface:
+                interface.parent_interface = members[interface.name]
         return interfaces
 
     _ADDRESS_MASK = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3})\s+(\d{1,3}(?:\.\d{1,3}){3})$")

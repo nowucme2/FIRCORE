@@ -539,7 +539,8 @@ def _services(model: CommonFirewallModel, config: PcConfig) -> None:
     for _, text in config.all(r"^snmpv3 user\s+\S+"):
         name = unquote(re.match(r'^snmpv3 user\s+("[^"]+"|\S+)', text, re.IGNORECASE).group(1))
         if not re.search(r"\bpriv\b", text, re.IGNORECASE):
-            unprivate.append(f"user {name} ({'auth' if re.search(r'\bauth\b', text, re.IGNORECASE) else 'noauth'})")
+            level = "auth" if re.search(r"\bauth\b", text, re.IGNORECASE) else "noauth"
+            unprivate.append(f"user {name} ({level})")
     model.snmp.v3_targets_without_privacy = unprivate if v3 else []
 
     # Time: SNTP or NTP, whichever 'timesync' selects (both are read).

@@ -270,6 +270,19 @@ class UnconfiguredInterfaceCheck(DeterministicCheck):
             for interface in model.interfaces
             if not interface.configured and interface.enabled
         ]
+        # What the rest of the configuration points at. FortiOS rules name
+        # interfaces directly, and its parser gives a port with no zone
+        # membership a zone of its own name -- so "has a zone" said nothing
+        # there, and 27 idle ports on a FortiGate went unreported. A port is
+        # idle only if nothing references it either.
+        referenced = {
+            name.lower()
+            for policy in model.security_policies
+            for name in (*policy.source_zones, *policy.destination_zones, policy.attached_interface or "")
+            if name
+        }
+        referenced |= {route.interface.lower() for route in model.routes if route.interface}
+        referenced |= {interface.parent_interface.lower() for interface in model.interfaces if interface.parent_interface}
         unconfigured += [
             interface
             for interface in model.interfaces
@@ -277,7 +290,8 @@ class UnconfiguredInterfaceCheck(DeterministicCheck):
             and interface.enabled
             and not interface.ip_address
             and not interface.network_prefixes
-            and not interface.zone
+            and (not interface.zone or interface.zone == interface.name)
+            and interface.name.lower() not in referenced
             # An aggregate member or a sub-interface is addressed by its parent.
             and not interface.parent_interface
             # A layer-2 switch port carries VLAN traffic and never has an
@@ -297,8 +311,8 @@ class UnconfiguredInterfaceCheck(DeterministicCheck):
                 evidence=[
                     Evidence(
                         location="interfaces.configured",
-                        detail=f"{len(unconfigured)} interface(s) carry no configuration and "
-                        f"are not shut down (for example {sample}).",
+                        detail=f"{len(unconfigured)} interface(s) are not shut down although they have "
+                        f"no address and no rule, route, VLAN or aggregate uses them (for example {sample}).",
                     )
                 ],
                 title_values={"count": str(len(unconfigured))},

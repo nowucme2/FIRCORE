@@ -155,7 +155,8 @@
       "title": "Weak Password Expiry Warning Policy Setting",
       "frr": [
         "FRR-AUTH-004"
-      ]
+      ],
+      "deliberate": "A warning period only matters where passwords expire. FRR-AUTH-004 reports an expiring password with no warning period; a password that never expires is FRR-AUTH-002. Nipper raises the warning setting on every device that has no expiry, which repeats PASSWORD-AGE."
     },
     "PASSWORD-LEN": {
       "title": "Weak Minimum Password Length Policy Setting",
@@ -261,13 +262,20 @@
       "title": "No Pre-Logon Banner Message",
       "frr": [
         "FRR-BANNER-001"
-      ]
+      ],
+      "detail": {
+        "FRR-BANNER-001": "pre-login"
+      }
     },
     "BANNER-NOPOST": {
       "title": "No Post Logon Banner Message",
       "frr": [
-        "FRR-BANNER-002"
-      ]
+        "FRR-BANNER-002",
+        "FRR-BANNER-001"
+      ],
+      "detail": {
+        "FRR-BANNER-001": "post-login"
+      }
     },
     "TELNET-ENABLED": {
       "title": "Clear Text Telnet Service Enabled",
@@ -453,17 +461,46 @@
     },
     "TNA-ROUT-0020": {
       "title": "IP Source Routing Was Enabled",
-      "frr": []
+      "frr": [
+        "FRR-SERVICE-007"
+      ]
     },
     "DNS-LOOKUP": {
       "title": "DNS Lookups Were Enabled",
-      "frr": []
+      "frr": [
+        "FRR-SERVICE-002"
+      ]
     },
     "FILTERRULE-NO-ICMP": {
       "title": "Filter Rules Allow ICMP",
       "frr": [
         "FRR-FLOW-012"
       ]
+    },
+    "TNA-LOG-0007": {
+      "title": "Syslog Log Destinations Not Using SSL Encryption",
+      "frr": [
+        "FRR-LOG-005"
+      ]
+    },
+    "TNA-IPS-0026": {
+      "title": "Unicast RPF Verification Was Disabled",
+      "frr": [
+        "FRR-SPOOF-001"
+      ]
+    },
+    "SSH-VERSION1": {
+      "title": "SSH Protocol Version 1 Supported",
+      "frr": []
+    },
+    "TNA-ROUT-0003": {
+      "title": "BGP Neighbors With No Authentication",
+      "frr": []
+    },
+    "TNA-ROUT-0005": {
+      "title": "No BGP Route Dampening",
+      "frr": [],
+      "deliberate": "BGP route dampening is not a current baseline recommendation: RIPE-580 advises against the default dampening parameters, and no CIS benchmark in the knowledge base requires it."
     }
   },
   "_boilerplate": [
@@ -471,5 +508,6 @@
     "CONCLUSIONS",
     "RECOMMENDATIONS",
     "MITIGATION"
-  ]
+  ],
+  "_about_detail": "'detail' narrows an FRR control that covers several Nipper findings: it counts only when its title or evidence contains the text (FRR-BANNER-001 names whichever banners are missing)."
 }

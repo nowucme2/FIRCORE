@@ -413,6 +413,10 @@ class CiscoIosParser(CiscoAsaParser):
         r"^logging\s+(monitor|console|buffered|module|linecard)\s+(\d)\s*$", re.IGNORECASE
     )
     _SYSLOG_LEVEL = re.compile(r"^logging\s+level\s+(\S+)\s+(\d)\s*$", re.IGNORECASE)
+    #: NX-OS ``logging server 10.3.70.152 [level] [use-vrf V]``.  With no level
+    #: the server receives severity 5 and below (NX-OS default), which drops
+    #: the severity-6 failed-login records.
+    _SYSLOG_SERVER = re.compile(r"^logging\s+server\s+(\S+)(?:\s+([0-7])\b)?", re.IGNORECASE)
     #: ``ip domain-lookup`` and the IOS-XE 16+ spelling ``ip domain lookup``.
     _DOMAIN_LOOKUP = re.compile(r"^(no\s+)?ip\s+domain[-\s]lookup\s*$", re.IGNORECASE)
 
@@ -440,6 +444,11 @@ class CiscoIosParser(CiscoAsaParser):
             severity = self._SYSLOG_SEVERITY.match(line)
             if severity:
                 severities[severity.group(1).lower()] = int(severity.group(2))
+                continue
+            server_match = self._SYSLOG_SERVER.match(line)
+            if server_match:
+                level = server_match.group(2)
+                severities[f"server {server_match.group(1)}"] = int(level) if level else 5
                 continue
             level_match = self._SYSLOG_LEVEL.match(line)
             if level_match:

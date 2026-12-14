@@ -7,7 +7,8 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.request import Request, urlopen
+
+from frr.infrastructure.https import fetch
 
 DEFAULT_KNOWLEDGE_BASE = Path(__file__).resolve().parents[3] / "knowledge_base"
 
@@ -103,9 +104,7 @@ class SourceMonitor:
             return f"{source.source_id}:{source.version}:{source.official_url}".encode()
         if source.official_url.startswith("file://"):
             return Path(source.official_url.removeprefix("file://")).read_bytes()
-        request = Request(source.official_url, headers={"User-Agent": "FRR-AKIE/0.1"})
-        with urlopen(request, timeout=20) as response:
-            return response.read()
+        return fetch(source.official_url, timeout=20, user_agent="FICORE-AKIE/0.1")
 
     def _store_raw(self, source: KnowledgeSource, content: bytes, checksum: str) -> Path:
         safe_version = _safe(source.version or "current")

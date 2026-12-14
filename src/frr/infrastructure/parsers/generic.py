@@ -761,7 +761,10 @@ class HeuristicParser(VendorParser):
             asa_match = re.match(r"object network (?P<name>\S+)", line)
             forti_match = re.match(r"set subnet (?P<value>[\d./ ]+)", line)
             if asa_match:
-                objects.append(AddressObject(name=asa_match.group("name"), value="defined-in-block"))
+                # Filled from the block by ``segment_enrichment``.  One shared
+                # placeholder made every unread object equal to every other, so
+                # the placeholder names the object: it matches only itself.
+                objects.append(AddressObject(name=asa_match.group("name"), value=f"unresolved {asa_match.group('name')}"))
             elif forti_match:
                 objects.append(AddressObject(name=f"addr-{len(objects) + 1}", value=forti_match.group("value")))
         return objects
