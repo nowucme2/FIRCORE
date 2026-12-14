@@ -18,15 +18,18 @@ RUN set -eux; \
         sed -i 's|https://deb.debian.org|http://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources; \
         apt-get $APT_OPTS update; \
     fi; \
+    # Only the runtime libraries WeasyPrint needs. No compiler: every Python
+    # dependency ships a prebuilt wheel, and a smaller download is far less
+    # likely to time out on a slow or filtered network.
     apt-get $APT_OPTS install -y --no-install-recommends \
-        build-essential libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core; \
+        libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core; \
     rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY knowledge_base ./knowledge_base
 
-RUN pip install --no-cache-dir -e .
+RUN pip install --no-cache-dir --default-timeout=120 --retries 10 --only-binary=:all: -e .
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
