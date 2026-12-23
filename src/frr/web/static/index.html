@@ -7,7 +7,7 @@
          /favicon.ico on every load whether or not the page declares one. -->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1220'/%3E%3Cpath d='M16 4l10 4v7c0 6-4 10-10 13C10 25 6 21 6 15V8z' fill='none' stroke='%2338bdf8' stroke-width='2.2'/%3E%3Cpath d='M11 16h10M11 12h10M11 20h6' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>FICORE · Network Device Configuration Review Engine</title>
-    <link rel="stylesheet" href="/static/styles.css?v=20261001-chain" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261218-und" />
     <link rel="stylesheet" href="/static/theme.css?v=20260929-netmapflows" />
   </head>
   <body>
@@ -168,7 +168,7 @@
               </div>
 
               <label class="file-drop" for="configFile">
-                <input id="configFile" type="file" accept=".txt,.conf,.cfg,.xml,.json" />
+                <input id="configFile" type="file" accept=".txt,.conf,.cfg,.xml,.json,.log,.exp,.docx,.pdf" />
                 <span>Choose a firewall, router or switch configuration</span>
                 <small id="fileName">No file selected</small>
               </label>
@@ -354,6 +354,9 @@
                 <button id="coverageTabButton" class="tab-button" type="button" data-result-tab="coverage">
                   Coverage
                 </button>
+                <button id="understandingTabButton" class="tab-button" type="button" data-result-tab="understanding" title="Configuration the tool did not read">
+                  Not understood <span id="understandingTabCount" class="rr-count tone-warn hidden"></span>
+                </button>
                 <button id="checklistTabButton" class="tab-button" type="button" data-result-tab="checklist">
                   Checklist
                 </button>
@@ -465,6 +468,18 @@
                 <div id="coverageList" class="coverage-list"></div>
               </section>
 
+              <section id="understandingTabPanel" class="result-tab-panel hidden">
+                <div id="understandingSummary" class="inventory-summary hidden"></div>
+                <div id="understandingIntro" class="understanding-intro"></div>
+                <div id="understandingFilters" class="rr-chips understanding-filters hidden" role="group" aria-label="Show">
+                  <button type="button" class="rr-chip active" data-understanding-filter="open">Needs a decision</button>
+                  <button type="button" class="rr-chip" data-understanding-filter="needs_check">Needs a check</button>
+                  <button type="button" class="rr-chip" data-understanding-filter="not_relevant">Not security relevant</button>
+                  <button type="button" class="rr-chip" data-understanding-filter="understood">Read by the tool</button>
+                </div>
+                <div id="understandingList" class="understanding-list"></div>
+              </section>
+
               <section id="checklistTabPanel" class="result-tab-panel hidden">
                 <div id="checklistSummary" class="inventory-summary hidden"></div>
                 <div id="checklistList" class="checklist-list"></div>
@@ -538,7 +553,7 @@
                 <select id="rescanBaseline"><option value="">Choose an original scan</option></select>
               </label>
               <label class="file-drop" for="rescanConfigFile">
-                <input id="rescanConfigFile" type="file" accept=".txt,.conf,.cfg,.xml,.json" />
+                <input id="rescanConfigFile" type="file" accept=".txt,.conf,.cfg,.xml,.json,.log,.exp,.docx,.pdf" />
                 <span>Choose the updated device configuration</span>
                 <small id="rescanFileName">No new file selected</small>
               </label>
@@ -1158,17 +1173,18 @@
     <div id="findingPanelBackdrop" class="finding-panel-backdrop hidden"></div>
     <aside id="findingPanel" class="finding-panel hidden" role="dialog" aria-modal="true" aria-labelledby="findingPanelTitle"></aside>
     <!-- Classic scripts sharing one global scope, in this order; app.js wires them up. -->
-    <script src="/static/js/core.js?v=20261214-usage" defer></script>
-    <script src="/static/js/actions.js?v=20261214-usage" defer></script>
-    <script src="/static/js/findings.js?v=20261214-usage2" defer></script>
+    <script src="/static/js/core.js?v=20261218-und" defer></script>
+    <script src="/static/js/actions.js?v=20261218-doc" defer></script>
+    <script src="/static/js/findings.js?v=20261218-und" defer></script>
     <script src="/static/js/library.js?v=20261001-split" defer></script>
     <script src="/static/js/configview.js?v=20261214-usage" defer></script>
+    <script src="/static/js/understanding.js?v=20261218-und" defer></script>
     <script src="/static/js/assistant.js?v=20261001-split" defer></script>
     <script src="/static/js/dashboard.js?v=20261210-netdev" defer></script>
     <script src="/static/js/relations.js?v=20261001-split" defer></script>
     <script src="/static/js/netmap.js?v=20261001-split" defer></script>
     <script src="/static/js/inventory.js?v=20261210-netdev" defer></script>
-    <script src="/static/app.js?v=20261214-usage" defer></script>
+    <script src="/static/app.js?v=20261218-doc" defer></script>
     <script src="/static/rulereview.js?v=20260926-review" defer></script>
     <script src="/static/scanconsole.js?v=20261210-netdev" defer></script>
   </body>

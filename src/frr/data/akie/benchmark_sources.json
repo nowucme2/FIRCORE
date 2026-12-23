@@ -23,9 +23,9 @@
       "url": "https://www.pcisecuritystandards.org/document_library/",
       "source_status": "public-standard-mapping",
       "coverage_note": "Mapped to selected FRR executable checks related to network security controls. This is not a PCI DSS assessment or QSA attestation.",
-      "last_marketplace_checksum": "719b9c1321788988aae75265d196dc0509aaedd43d26cb8e794e767a68748f78",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/pci-dss-4.0.1/719b9c1321788988.raw",
-      "last_marketplace_reviewed_at": "2026-12-10T06:24:48.406641+00:00",
+      "last_marketplace_checksum": "67a179e6813353e985ae7205cba4f94c72c66bc0e169c3679ba5820043aed64f",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/pci-dss-4.0.1/67a179e6813353e9.raw",
+      "last_marketplace_reviewed_at": "2026-12-18T09:54:55.644271+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -45,9 +45,9 @@
       "url": "https://www.cisecurity.org/controls/v8",
       "source_status": "public-standard-mapping",
       "coverage_note": "Mapped to selected FRR executable checks for network infrastructure management. This is not a CIS Benchmark certification.",
-      "last_marketplace_checksum": "6c0c90727f14ab67e217702fa157dca860e2a7d51dbd4fda01c5fe837f0f8fc9",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cis-controls-v8/6c0c90727f14ab67.raw",
-      "last_marketplace_reviewed_at": "2026-12-10T06:24:52.773719+00:00",
+      "last_marketplace_checksum": "41c04f6335209621fd0c812175fea38f58f64e1af531c5f440eb17046b23ba84",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cis-controls-v8/41c04f6335209621.raw",
+      "last_marketplace_reviewed_at": "2026-12-18T09:54:51.063539+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -56,9 +56,9 @@
       "url": "https://nvd.nist.gov/",
       "source_status": "external-source-mapping",
       "coverage_note": "Mapped to version-based vulnerability review where product and version evidence is extracted.",
-      "last_marketplace_checksum": "77f8abd3a1c7378675e6d8cc5f931fa7465465850404cec98f62d74898b4afbc",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/nist-nvd/77f8abd3a1c73786.raw",
-      "last_marketplace_reviewed_at": "2026-12-10T06:24:50.544367+00:00",
+      "last_marketplace_checksum": "e289fcd721a12338e363f01d77ece4320e128f0e0b53c64666763a31ae223533",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/nist-nvd/e289fcd721a12338.raw",
+      "last_marketplace_reviewed_at": "2026-12-18T09:54:53.997311+00:00",
       "marketplace_status": "applied"
     },
     {
@@ -67,9 +67,9 @@
       "url": "https://sec.cloudapps.cisco.com/security/center/publicationListing.x",
       "source_status": "external-source-mapping",
       "coverage_note": "Mapped to Cisco advisory review where supported Cisco product and version evidence is extracted.",
-      "last_marketplace_checksum": "ee569a98ed7f91be45a9a3a3d55581649967a923837e03bdec7fe757cc512425",
-      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cisco-psirt/ee569a98ed7f91be.raw",
-      "last_marketplace_reviewed_at": "2026-12-10T06:24:52.120957+00:00",
+      "last_marketplace_checksum": "7e568702adda72183b1371c55907ef38b129f6b4a7f95c51ce01490931393e59",
+      "last_marketplace_snapshot": "/home/kali/TOOL/New_Frr/knowledge_base/benchmark_marketplace/raw/cisco-psirt/7e568702adda7218.raw",
+      "last_marketplace_reviewed_at": "2026-12-18T09:54:52.243624+00:00",
       "marketplace_status": "applied"
     },
     {

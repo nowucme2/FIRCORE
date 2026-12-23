@@ -448,13 +448,21 @@ def _read_asa(config_text: str, contexts: list[CommonFirewallModel]) -> Hardenin
     addressed: set[str] = set()
     current_nameif: str | None = None
     pending_address: str | None = None
+    # A shut-down interface passes no traffic; `outside` left shut on an FTD
+    # whose real uplink is a sub-interface was reported as unprotected.
+    shut: set[str] = set()
+    block_shut = False
     for number, text in enumerate(lowered, start=1):
         if _ASA_INTERFACE.match(text):
-            current_nameif, pending_address = None, None
+            current_nameif, pending_address, block_shut = None, None, False
             continue
         if lines[number - 1][:1] not in {" ", "\t"}:
-            current_nameif, pending_address = None, None
+            current_nameif, pending_address, block_shut = None, None, False
             continue
+        if text == "shutdown":
+            block_shut = True
+            if current_nameif:
+                shut.add(current_nameif)
         if text.startswith("ip address "):
             value = text.split()[2] if len(text.split()) > 2 else ""
             public = _is_public(value) or value in {"dhcp", "pppoe"}
@@ -465,6 +473,8 @@ def _read_asa(config_text: str, contexts: list[CommonFirewallModel]) -> Hardenin
         if text.startswith("nameif "):
             current_nameif = text.split()[1]
             nameifs[current_nameif] = (None, number)
+            if block_shut:
+                shut.add(current_nameif)
             if pending_address:
                 addressed.add(current_nameif)
         elif text.startswith("security-level ") and current_nameif:
@@ -477,7 +487,7 @@ def _read_asa(config_text: str, contexts: list[CommonFirewallModel]) -> Hardenin
             egress.add(match.group(1))
     internet = [
         name for name in nameifs
-        if (name in egress or _ASA_UNTRUSTED_NAME.search(name)) and name in addressed
+        if (name in egress or _ASA_UNTRUSTED_NAME.search(name)) and name in addressed and name not in shut
     ]
     settings.internet_zones = sorted(internet)
 
@@ -517,16 +527,17 @@ def _read_asa(config_text: str, contexts: list[CommonFirewallModel]) -> Hardenin
 
     if internet and not any(text.startswith("threat-detection statistics tcp-intercept") for text in lowered):
         first = nameifs[internet[0]][1]
-        settings.dos.append(
-            _item(
-                "threat-detection",
-                "No 'threat-detection statistics tcp-intercept': SYN-flood (TCP intercept) statistics and "
-                "rate thresholds are not enabled for the internet-facing interface(s) "
-                f"{', '.join(internet)}.",
-                first,
-                lines,
-            )
+        dos_item = _item(
+            "threat-detection",
+            "No 'threat-detection statistics tcp-intercept': SYN-flood (TCP intercept) statistics and "
+            "rate thresholds are not enabled for the internet-facing interface(s) "
+            f"{', '.join(internet)}.",
+            first,
+            lines,
         )
+        # The id keeps "threat-detection"; the title names the interface.
+        dos_item.label = ", ".join(internet)
+        settings.dos.append(dos_item)
 
     # Routing authentication.
     ospf_start = next((n for n, t in enumerate(lowered, start=1) if t.startswith("router ospf ")), None)

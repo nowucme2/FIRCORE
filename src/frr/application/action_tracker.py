@@ -54,9 +54,10 @@ _HEADERS = (
     "Status",
     "Client comments",
     "Reviewer comments",
+    "Explanation",
 )
 
-_WIDTHS = (8.3, 17.4, 50.7, 50.7, 50.7, 15.7, 11.7, 56.0, 30.1)
+_WIDTHS = (8.3, 17.4, 50.7, 50.7, 50.7, 15.7, 11.7, 56.0, 30.1, 80.0)
 
 _HEADER_FILL = PatternFill("solid", fgColor="B9CDE5")
 _STATUS_FILLS = {
@@ -140,6 +141,11 @@ class _Row:
     finding_ids: set[str] = field(default_factory=set)
     #: One line per shadowed or overridden rule: which rule to change.
     pair_actions: list[str] = field(default_factory=list)
+    #: The plain-language explanation of the row's highest-priority instance.
+    explanation: object | None = None
+    #: Risk scores can be negative (an informational item), so the first
+    #: explanation seen must always qualify.
+    explanation_score: float = float("-inf")
 
     @property
     def compliance(self) -> str:
@@ -191,6 +197,7 @@ class ActionTrackerWorkbook:
         self._action_points(workbook.active, result, device_name, baseline)
         self._rule_reference(workbook.create_sheet("Rule ID Reference"), result)
         self._summary(workbook.create_sheet("Summary"), result)
+        self._not_read(workbook.create_sheet("Not read by the tool"), result)
         buffer = io.BytesIO()
         workbook.save(buffer)
         return buffer.getvalue()
@@ -242,6 +249,11 @@ class ActionTrackerWorkbook:
             if finding.risk and finding.risk.score > row.score:
                 row.score = finding.risk.score
                 row.severity = finding.severity.value
+            explanation = getattr(finding, "explanation", None)
+            score = finding.risk.score if finding.risk else 0
+            if explanation is not None and score > row.explanation_score:
+                row.explanation = explanation
+                row.explanation_score = score
             relation = getattr(finding, "rule_relation", None)
             if relation is not None:
                 # Both rules are in the evidence; listed plainly they read as
@@ -307,6 +319,11 @@ class ActionTrackerWorkbook:
                     existing.rule_ids.append(reference)
             existing.firewalls |= row.firewalls
             existing.statuses |= row.statuses
+            if row.explanation is not None and (
+                existing.explanation is None or row.explanation_score > existing.explanation_score
+            ):
+                existing.explanation = row.explanation
+                existing.explanation_score = row.explanation_score
             existing.truncated += row.truncated
             if row.score > existing.score:
                 existing.score = row.score
@@ -386,6 +403,9 @@ class ActionTrackerWorkbook:
                 )
             row.statuses.add("confirmed")
             row.firewalls.add(item.context_name or item.device_name or "")
+            if getattr(item, "explanation", None) is not None and row.explanation is None:
+                row.explanation = item.explanation
+                row.explanation_score = row.score
             for match in item.matches:
                 reference = (
                     references.get(match.policy_id)
@@ -527,17 +547,18 @@ class ActionTrackerWorkbook:
                 status,
                 "",
                 reviewer_note,
+                _explanation_cell(row),
             )
             for column, value in enumerate(values, start=1):
                 cell = sheet.cell(row=line, column=column, value=value)
-                cell.alignment = Alignment(vertical="top", wrap_text=column in {3, 4, 5})
+                cell.alignment = Alignment(vertical="top", wrap_text=column in {3, 4, 5, 10})
                 # The counter block at the top is colour-coded; a status cell
                 # that carries the same colour is readable at a glance down a
                 # sheet of 40 rows.
                 if column == 7 and value in _STATUS_FILLS:
                     cell.fill = _STATUS_FILLS[value]
 
-        sheet.auto_filter.ref = f"A5:I{last_row}"
+        sheet.auto_filter.ref = f"A5:J{last_row}"
         sheet.freeze_panes = "A6"
 
     def _rule_id_cell(self, references: list[str], truncated: int = 0) -> str:
@@ -580,6 +601,51 @@ class ActionTrackerWorkbook:
         sheet.auto_filter.ref = f"A1:H{max(line - 1, 1)}"
         sheet.freeze_panes = "A2"
 
+    # -- configuration no check could look at ---------------------------------
+
+    def _not_read(self, sheet, result: ReviewResult) -> None:
+        """Statements no part of the tool read: nothing in the tracker covers them.
+
+        The assessor works through them here like action points: each one is
+        either marked not security relevant, or checked by hand.
+        """
+        from frr.application.report_generator import ReportGenerator
+
+        data = ReportGenerator()._not_understood_data(result)
+        sheet.column_dimensions["A"].width = 34
+        sheet.column_dimensions["B"].width = 26
+        sheet.column_dimensions["C"].width = 10
+        sheet.column_dimensions["D"].width = 30
+        sheet.column_dimensions["E"].width = 70
+        sheet.column_dimensions["F"].width = 34
+        sheet.column_dimensions["G"].width = 40
+        if not data.get("measured"):
+            sheet.cell(row=1, column=1, value="This review was run before the tool measured which configuration it reads; re-run the scan to list it.")
+            return
+        intro = sheet.cell(row=1, column=1, value=ReportGenerator._not_understood_text(data))
+        intro.alignment = Alignment(wrap_text=True, vertical="top")
+        sheet.merge_cells("A1:G1")
+        sheet.row_dimensions[1].height = 75
+        headers = ("Statement", "Where", "Lines", "Line numbers", "Example", "Status", "Reviewer comments")
+        for column, header in enumerate(headers, start=1):
+            cell = sheet.cell(row=3, column=column, value=header)
+            cell.font = Font(bold=True)
+            cell.fill = _HEADER_FILL
+        line = 4
+        for row in data["rows"]:
+            values = (
+                row["statement"], row["block"], row["lines"], row["first_lines"], row["example"],
+                row["status"], row["note"],
+            )
+            for column, value in enumerate(values, start=1):
+                cell = sheet.cell(row=line, column=column, value=value if isinstance(value, int) else str(value)[:32000])
+                cell.alignment = Alignment(wrap_text=column in {1, 5, 7}, vertical="top")
+            line += 1
+        if data["more"]:
+            sheet.cell(row=line, column=1, value=f"{data['more']} more kinds of statement are listed in the review.")
+        sheet.auto_filter.ref = f"A3:G{max(line - 1, 3)}"
+        sheet.freeze_panes = "A4"
+
     # -- what the tracker adds up to ------------------------------------------
 
     def _summary(self, sheet, result: ReviewResult) -> None:
@@ -590,10 +656,10 @@ class ActionTrackerWorkbook:
             ("Finding instances", len(result.findings)),
             ("Rules reviewed", sum(len(c.security_policies) for c in result.inventory_contexts)),
             ("", ""),
-            ("P1 fix first", bands.get("P1", 0)),
-            ("P2 plan now", bands.get("P2", 0)),
-            ("P3 schedule", bands.get("P3", 0)),
-            ("P4 housekeeping", bands.get("P4", 0)),
+            ("P1 fix first (instances)", bands.get("P1", 0)),
+            ("P2 plan now (instances)", bands.get("P2", 0)),
+            ("P3 schedule (instances)", bands.get("P3", 0)),
+            ("P4 housekeeping (instances)", bands.get("P4", 0)),
             ("", ""),
             ("Fail", sum(1 for row in rows if row.compliance == "Fail")),
             ("Manual validation", sum(1 for row in rows if row.compliance == "Manual validation")),
@@ -605,3 +671,27 @@ class ActionTrackerWorkbook:
             sheet.cell(row=line, column=2, value=value)
         sheet.column_dimensions["A"].width = 26
         sheet.column_dimensions["B"].width = 14
+
+
+def _explanation_cell(row: _Row) -> str:
+    """The row's explanation as cell text: the worst instance, and how many others it stands for."""
+    explanation = row.explanation
+    if explanation is None or not getattr(explanation, "summary", ""):
+        return ""
+    clean = lambda text: text.replace("`", "")  # noqa: E731
+    parts = [clean(explanation.summary)]
+    if explanation.chain:
+        parts.append("How the configuration shows it:\n" + "\n".join(
+            f"{number}. {clean(line)}" for number, line in enumerate(explanation.chain, start=1)
+        ))
+    if explanation.notes:
+        parts.append("Points to note:\n" + "\n".join(f"- {clean(line)}" for line in explanation.notes))
+    if explanation.fix_at:
+        parts.append("Where to fix it: " + clean(explanation.fix_at))
+    others = len(row.finding_ids) - 1
+    if others > 0:
+        parts.append(
+            f"(Explained for the highest-priority instance; this row covers {others} more, "
+            "each explained in the report and the web view.)"
+        )
+    return "\n\n".join(parts)[:32000]

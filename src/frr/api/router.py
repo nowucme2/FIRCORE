@@ -10,6 +10,7 @@ from frr.api.routes import (
     knowledge,
     reports,
     reviews,
+    understanding,
     users,
 )
 
@@ -24,3 +25,4 @@ api_router.include_router(knowledge.router, prefix="/knowledge", tags=["knowledg
 api_router.include_router(assistant.router, prefix="/assistant", tags=["assistant"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(dashboard.router, prefix="/dashboard", tags=["dashboard"])
+api_router.include_router(understanding.router, prefix="/understanding", tags=["understanding"])

@@ -1,4 +1,5 @@
 import json
+import threading
 from collections import OrderedDict
 from urllib import error, request
 
@@ -38,18 +39,70 @@ def ask(payload: AssistantRequest, user: dict = Depends(require_user)) -> Assist
 _REVIEWS: "OrderedDict[tuple[str, str], object]" = OrderedDict()
 
 
+_REVIEWS_LOCK = threading.Lock()
+_LOADING: dict[tuple[str, str], threading.Lock] = {}
+
+
 def _cached_review(user: dict, review_id: str):
+    """One parse per review, however many requests ask for it at once.
+
+    Opening a review fires the query list and several queries together. With
+    no lock each missed the cache and parsed the stored review itself: on a
+    227 MB FTD review four parses ran side by side, the server grew to 6 GB
+    and stopped answering anyone. The first request now loads; the rest wait
+    for its copy.
+    """
     key = (user["sub"], review_id)
-    if key in _REVIEWS:
+    with _REVIEWS_LOCK:
+        if key in _REVIEWS:
+            _REVIEWS.move_to_end(key)
+            return _REVIEWS[key]
+        loading = _LOADING.setdefault(key, threading.Lock())
+    with loading:
+        with _REVIEWS_LOCK:
+            if key in _REVIEWS:
+                return _REVIEWS[key]
+        from frr.application.rule_positions import apply_positions
+
+        try:
+            result = apply_positions(load_review(user, review_id).result)
+            _remember(key, result)
+        finally:
+            with _REVIEWS_LOCK:
+                _LOADING.pop(key, None)
+        return result
+
+
+#: Rules plus findings the cache may hold. A parsed 16,000-rule FTD review
+#: takes 1.6 GB, and six of them at once took a 7 GB machine out of memory, so
+#: the cache is bounded by size, not count. The newest review always stays.
+_CACHE_WEIGHT = 40_000
+
+
+def _weight(result) -> int:
+    contexts = result.inventory_contexts or [result.inventory]
+    return len(result.findings) + sum(len(context.security_policies) for context in contexts if context)
+
+
+def _remember(key: tuple[str, str], result) -> None:
+    with _REVIEWS_LOCK:
+        _REVIEWS[key] = result
         _REVIEWS.move_to_end(key)
-        return _REVIEWS[key]
+        while len(_REVIEWS) > 1 and (
+            len(_REVIEWS) > 6 or sum(_weight(item) for item in _REVIEWS.values()) > _CACHE_WEIGHT
+        ):
+            _REVIEWS.popitem(last=False)
+
+
+def remember_opened_review(user: dict, review_id: str, result) -> None:
+    """Keep the review the browser just opened for the queries it asks next.
+
+    The Relations view asks its questions right after the review opens; reading
+    the stored review again for them doubled the memory a large review needs.
+    """
     from frr.application.rule_positions import apply_positions
 
-    result = apply_positions(load_review(user, review_id).result)
-    _REVIEWS[key] = result
-    while len(_REVIEWS) > 6:
-        _REVIEWS.popitem(last=False)
-    return result
+    _remember((user["sub"], review_id), apply_positions(result))
 
 
 @router.get("/status")

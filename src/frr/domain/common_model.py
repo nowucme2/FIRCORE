@@ -31,6 +31,11 @@ class FirewallVendor(StrEnum):
 FTD_OS_NAME = "Cisco Firepower Threat Defense"
 
 
+def is_ftd(device_type: str | None) -> bool:
+    """Whether an export read by the ASA parser came from an FTD device."""
+    return device_type == FTD_OS_NAME
+
+
 class Interface(BaseModel):
     name: str
     zone: str | None = None
@@ -598,6 +603,9 @@ class HardeningItem(BaseModel):
     detail: str
     line_number: int | None = None
     line: str | None = None
+    #: What the title names, where that differs from ``subject`` (which keys
+    #: the finding id and must stay stable across releases).
+    label: str | None = None
 
 
 class HardeningSettings(BaseModel):

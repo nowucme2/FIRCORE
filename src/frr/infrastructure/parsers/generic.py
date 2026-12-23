@@ -1463,8 +1463,12 @@ class HeuristicParser(VendorParser):
                     found.add(token)
         else:
             # ASA-style ``ssh 10.0.0.0 255.255.255.0 inside`` / ``http ...``.
-            head = statement.split()[0] if statement.split() else ""
-            if head in {"ssh", "telnet", "http", "https"}:
+            # Only an access statement naming a source enables the service:
+            # ``telnet timeout 10`` is a default line on every ASA/FTD and
+            # reported telnet as enabled on a device with no telnet access.
+            tokens = statement.split()
+            head = tokens[0] if tokens else ""
+            if head in {"ssh", "telnet", "http", "https"} and _management_source_token(tokens):
                 found.add(head)
         return found
 
@@ -1475,7 +1479,9 @@ class HeuristicParser(VendorParser):
             lowered = stripped.lower()
             if lowered.startswith(("ssh ", "http ", "telnet ")):
                 parts = stripped.split()
-                if len(parts) >= 2:
+                # ``ssh version 2`` / ``telnet timeout 10`` / ``http server
+                # enable`` are settings, not a permitted source address.
+                if _management_source_token(parts):
                     sources.add(parts[1])
             if lowered.startswith("set trustedhost"):
                 parts = stripped.split()
@@ -1734,3 +1740,21 @@ class HeuristicParser(VendorParser):
             f"sources {sources or ['any']}; destinations {destinations or ['any']}; "
             f"services {services or ['any']}"
         )
+
+
+def _management_source_token(tokens: list[str]) -> bool:
+    """True when ``tokens[1]`` of an ``ssh|telnet|http <src> <mask> <if>``
+    statement is an address: ``0`` (ASA shorthand), an IPv4/IPv6 address or
+    an IPv6 prefix. Keywords such as ``timeout``, ``version``, ``server`` or
+    ``key-exchange`` configure the service without permitting anyone to it.
+    """
+    if len(tokens) < 3:
+        return False
+    candidate = tokens[1]
+    if candidate == "0":
+        return True
+    try:
+        ipaddress.ip_network(candidate, strict=False)
+    except ValueError:
+        return False
+    return True

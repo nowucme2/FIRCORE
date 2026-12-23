@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from frr.api.dependencies import require_user
-from frr.api.routes.history import record_response
+from frr.api.routes.history import for_browser, record_response
 from frr.api.schemas import ReviewHistoryRecordResponse
 from frr.application.activity import ActivityTracker
 from frr.application.audit_log import AuditLog
@@ -279,7 +279,11 @@ def open_review(review_id: str, user: dict = Depends(require_user)) -> ReviewHis
     """
     stored = load_review(user, review_id)
     AuditLog().record(user["sub"], "review.open", review_id)
-    return record_response(stored)
+    response = record_response(stored)
+    from frr.api.routes.assistant import remember_opened_review
+
+    remember_opened_review(user, review_id, stored.result)
+    return for_browser(response)
 
 
 def load_review(user: dict, review_id: str):

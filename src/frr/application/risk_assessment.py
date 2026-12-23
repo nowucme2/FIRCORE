@@ -16,7 +16,7 @@ import collections
 import re
 
 from frr.application.exposure import ExposureEngine, RuleExposure
-from frr.application.risk import rate
+from frr.application.risk import _BAND_MEANING, rate
 from frr.application.rule_catalog import RuleCatalog
 from frr.domain.common_model import CommonFirewallModel
 from frr.domain.findings import (
@@ -101,16 +101,24 @@ class RiskAssessmentBuilder:
             exposure_direction=exposure.direction if exposure else "unknown",
             exposure_reasons=exposure.reasons if exposure else (),
         )
+        band = rating.band
+        rationale = list(rating.rationale)
+        if finding.priority_reduced_because:
+            # One band, never more, and never down to housekeeping: P1->P2, P2->P3.
+            lowered = {"P1": "P2", "P2": "P3"}.get(band, band)
+            if lowered != band:
+                rationale.append(finding.priority_reduced_because)
+                band = lowered
         return FindingRisk(
-            band=rating.band,
+            band=band,
             score=rating.score,
-            meaning=rating.meaning,
+            meaning=_BAND_MEANING[band],
             severity=rating.severity,
             exposure=rating.exposure,
             exposure_direction=rating.exposure_direction,
             ease=rating.ease,
             fix=rating.fix,
-            rationale=list(rating.rationale),
+            rationale=rationale,
         )
 
     # -- summary -------------------------------------------------------------

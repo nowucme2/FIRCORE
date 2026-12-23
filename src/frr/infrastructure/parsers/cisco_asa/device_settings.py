@@ -323,6 +323,9 @@ def vpn_tunnels(config_text: str) -> list[VpnConfiguration]:
             # Clientless / AnyConnect SSL VPN listens on each ``enable IFNAME``.
             if any(re.match(r"enable\s+\S+", line, re.IGNORECASE) for line in body):
                 tunnels.append(VpnConfiguration(name="webvpn", enabled=True, peer="remote-access"))
+    # AnyConnect over IKEv2 listens on ``crypto ikev2 enable IFNAME client-services``.
+    for match in re.finditer(r"^crypto\s+ikev2\s+enable\s+(\S+).*\bclient-services\b", config_text, re.IGNORECASE | re.MULTILINE):
+        tunnels.append(VpnConfiguration(name=f"ikev2 client-services {match.group(1)}", enabled=True, peer="remote-access"))
     return tunnels
 
 

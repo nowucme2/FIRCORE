@@ -205,6 +205,10 @@ class Finding(BaseModel):
     #: the file does not itself make, so it is routed to manual validation and
     #: says so in its evidence.
     evidence_basis: str = "observed"  # observed | platform_default
+    #: Why the fix-by priority is one band lower than the severity would give,
+    #: while the severity itself stays the vendor's: an advisory whose
+    #: vulnerable feature is installed but not enabled ("" = not lowered).
+    priority_reduced_because: str = ""
     #: Set by a check that has observed the condition but cannot show from the
     #: export whether it is reachable -- a VPN proposal set while every tunnel
     #: is disabled, say.  Distinct from ``platform_default``, where the
@@ -276,6 +280,58 @@ class RemediationPlan(BaseModel):
     specific: bool = True
 
 
+class UnderstandingFamily(BaseModel):
+    """One kind of statement in the configuration and whether the tool read it."""
+
+    key: str
+    signature: str
+    #: The block the statement sits in ("interface", "config system global");
+    #: empty for a top-level statement.
+    block: str = ""
+    #: understood | not_understood | not_measured
+    status: str
+    line_count: int = 0
+    lines: list[int] = Field(default_factory=list)
+    samples: list[str] = Field(default_factory=list)
+    #: The assessors' decision for this vendor: not_relevant | needs_check | "".
+    decision: str = ""
+    decision_note: str = ""
+    decided_by: str = ""
+    decided_at: str = ""
+
+
+class ConfigUnderstanding(BaseModel):
+    """The configuration the tool did not understand, measured family by family."""
+
+    measured: bool = False
+    syntax: str = ""
+    statement_lines: int = 0
+    understood_lines: int = 0
+    not_understood_lines: int = 0
+    family_count: int = 0
+    not_understood_count: int = 0
+    families: list[UnderstandingFamily] = Field(default_factory=list)
+    note: str = ""
+
+
+class FindingExplanation(BaseModel):
+    """The finding in plain words, built from what the review proved.
+
+    ``summary`` says what was found on this device; ``chain`` walks the proof
+    lines as sentences; ``notes`` carries the points a reader would otherwise
+    have to work out (port syntax, a name that contradicts its ports, objects
+    shared with other rules, why a file cannot settle it); ``fix_at`` names
+    where the change is made.
+    """
+
+    summary: str
+    chain: list[str] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+    fix_at: str | None = None
+    #: ``rules`` (deterministic, always produced) or ``ai`` (a reviewed rewrite).
+    generated_by: str = "rules"
+
+
 class ExplainedFinding(Finding):
     impact: str = (
         "The condition can increase firewall operational risk or reduce assurance that the configuration "
@@ -286,6 +342,8 @@ class ExplainedFinding(Finding):
     #: Assigned after explanation, once the subject's exposure is known.
     risk: FindingRisk | None = None
     remediation: RemediationPlan | None = None
+    #: Plain-language explanation of this instance; see ``finding_explainer``.
+    explanation: FindingExplanation | None = None
 
 
 class CustomCheckResult(BaseModel):
@@ -603,6 +661,9 @@ class FlowTestResult(BaseModel):
     id: str
     title: str
     question: str
+    #: The finding in plain words, and why it matters (the report's Impact).
+    statement: str = ""
+    impact: str = ""
     nipper_issue: str | None = None
     category: str
     severity: Severity
@@ -614,6 +675,8 @@ class FlowTestResult(BaseModel):
     implied_rules: int = 0
     matches: list[FlowRuleReference] = Field(default_factory=list)
     truncated_matches: int = 0
+    #: The first matched rule in plain words; see ``finding_explainer``.
+    explanation: FindingExplanation | None = None
     #: Disabled rules that would match if re-enabled.  They never change the
     #: status -- a rule that is off permits no traffic -- but reporting them
     #: keeps a pass from being read as "nothing here to look at".
@@ -797,4 +860,8 @@ class ReviewResult(BaseModel):
     #: calls a virtual context (VDOM, VSYS). Filled on review and on read.
     device_kind: str | None = None
     context_word: str | None = None
+    #: Set when the configuration was extracted from a Word or PDF document:
+    #: what was extracted, from where, and what was removed or rejoined.
+    source_document: dict | None = None
+    config_understanding: ConfigUnderstanding = Field(default_factory=ConfigUnderstanding)
     summary: str

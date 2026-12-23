@@ -337,12 +337,18 @@ class ReportGenerator:
             document.add_heading("Manual or unsupported areas", level=3)
             for gap in result.analysis_coverage.unsupported_capabilities:
                 document.add_paragraph(gap, style="List Bullet")
+        self._docx_not_understood(document, data["not_understood"])
         flow = data["flow_assessment"]
         document.add_heading("Rule-level analysis", level=3)
         document.add_paragraph(
             f"Network-flow test cases: {flow['counts']['fail']} failed, {flow['counts']['pass']} passed, "
             f"{flow['counts']['not_assessed']} not assessed, over {flow['evaluated_rule_count']} enabled allow "
-            "rules. Failures are reported under Confirmed Vulnerabilities; passes are listed in the Appendix.",
+            "rules. Failures are reported under Confirmed Vulnerabilities; passes are listed in the Appendix."
+            + (
+                f" {flow['counts']['implied_only']} of the failures have no rule of their own: they fail only "
+                "because rules allow any service, and are fixed by that finding."
+                if flow["counts"].get("implied_only") else ""
+            ),
             style="List Bullet",
         )
         conflicts = "; ".join(
@@ -672,6 +678,11 @@ class ReportGenerator:
         meta_run = meta.add_run("  \u00b7  " + "  \u00b7  ".join(details))
         meta_run.font.size = Pt(9)
         meta_run.font.color.rgb = RGBColor(95, 107, 122)
+        if group.get("assessor_comment"):
+            comment = document.add_paragraph()
+            comment.add_run("Assessor comment: ").bold = True
+            comment.add_run(self._docx_text(group["assessor_comment"])).italic = True
+            self._docx_label(document, "Description")
         document.add_paragraph(self._docx_text(group["description"]))
 
         if group["pocs"]:
@@ -707,6 +718,7 @@ class ReportGenerator:
                 if not poc["lines"] and poc["context"]:
                     note = document.add_paragraph(self._docx_text(f"Read from {poc['context']}."))
                     note.runs[0].font.size = Pt(8.5)
+                self._docx_explanation(document, poc.get("explanation"))
             if group["count"] > len(group["pocs"]):
                 note = document.add_paragraph(
                     f"{len(group['pocs'])} of {group['count']} instances shown, the most exposed first. "
@@ -901,6 +913,44 @@ class ReportGenerator:
         self._shade_cell(cell, "F3F7FF")
         self._set_cell_margins(cell, top=120, bottom=120, start=160, end=160)
         document.add_paragraph()
+
+    def _docx_not_understood(self, document, data: dict) -> None:
+        if not data.get("measured"):
+            return
+        document.add_heading("Configuration the tool did not read", level=3)
+        document.add_paragraph(self._not_understood_text(data))
+        if data["rows"]:
+            self._add_table(
+                document,
+                ["Statement", "Where", "Lines", "Example", "Status"],
+                [
+                    [row["statement"], row["block"], f"{row['lines']} (line {row['first_lines']})", row["example"],
+                     row["status"] + (f": {row['note']}" if row["note"] else "")]
+                    for row in data["rows"]
+                ],
+                [1900, 1500, 1500, 2860, 1600],
+            )
+        if data["more"]:
+            document.add_paragraph(f"{data['more']} more kinds of statement are listed in the review.")
+
+    @staticmethod
+    def _not_understood_text(data: dict) -> str:
+        text = (
+            f"The tool read {data['read']:,} of the {data['total']:,} configuration lines ({data['share']}%). "
+            f"{data['not_read']:,} lines, of {data['kinds']} kinds of statement, are not read by any part of the "
+            "tool, so no finding in this report can come from them. Each kind was tested by removing it and "
+            "reading the configuration again: what the tool knew about the device did not change."
+        )
+        if data["dismissed"]:
+            text += (
+                f" {data['dismissed']} of these kinds ({data['dismissed_lines']:,} lines) were reviewed by an "
+                "assessor and marked not security relevant; they are not listed."
+            )
+        if data["rows"]:
+            text += " The rest are listed below; any that could weaken the device should be reviewed by hand."
+        if data.get("note"):
+            text += " " + data["note"]
+        return text
 
     def _add_table(
         self,
@@ -1175,8 +1225,12 @@ class ReportGenerator:
             "anchor": row["anchor"],
             "title": row["title"],
             "severity": severity,
-            "description": f"{row['question']} {row['rationale']}".strip(),
-            "impact": "",
+            # The test case's question is what the assessor asked of the
+            # rulebase: shown as the assessor comment, while the description
+            # states what was found.
+            "assessor_comment": row["question"] if row["statement"] else "",
+            "description": f"{row['statement'] or row['question']} {row['rationale']}".strip(),
+            "impact": row["impact"],
             "recommendation": row["remediation"],
             "remediation_commands": None,
             "compliance": [],
@@ -1328,6 +1382,7 @@ class ReportGenerator:
             "reachability_groups": self._reachability_groups(result.reachability_summary),
             "testcase_rows": testcase_rows,
             "flow_assessment": self._flow_assessment_data(result),
+            "not_understood": self._not_understood_data(result),
             "rule_usage": rule_usage_line(result),
             "device_finding_rows": self._device_finding_rows(result),
             "remediation_rows": self._remediation_rows(result, sorted_findings),
@@ -1454,6 +1509,63 @@ class ReportGenerator:
         output.sort(key=lambda item: (order.get(item["highest"].lower(), 9), -item["controls"]))
         return output
 
+    #: Kinds of statement listed in the report; the rest are counted.
+    NOT_UNDERSTOOD_LISTED = 40
+
+    def _not_understood_data(self, result: ReviewResult) -> dict:
+        """Statements no part of the tool read, with the assessors' latest decisions.
+
+        Kinds an assessor marked "not security relevant" are counted, not
+        listed: the report names what may matter and was not assessed.
+        """
+        understanding = getattr(result, "config_understanding", None)
+        if understanding is None or not understanding.measured:
+            return {"measured": False}
+        try:
+            from frr.application.config_understanding import LearnedVocabulary
+
+            decisions = LearnedVocabulary().decisions(result.vendor)
+        except OSError:
+            decisions = {}
+        rows, dismissed, dismissed_lines = [], 0, 0
+        for family in understanding.families:
+            if family.status != "not_understood":
+                continue
+            decision = decisions.get(family.key, {}).get("decision", family.decision)
+            note = decisions.get(family.key, {}).get("note", family.decision_note)
+            if decision == "not_relevant":
+                dismissed += 1
+                dismissed_lines += family.line_count
+                continue
+            rows.append(
+                {
+                    "statement": family.signature,
+                    "block": family.block or "Top level",
+                    "lines": family.line_count,
+                    "first_lines": ", ".join(str(line) for line in family.lines[:6])
+                    + (" ..." if family.line_count > 6 else ""),
+                    "example": family.samples[0] if family.samples else "",
+                    "status": "Needs a check" if decision == "needs_check" else "Not yet reviewed",
+                    "note": note,
+                }
+            )
+        rows.sort(key=lambda row: (row["status"] != "Needs a check", -row["lines"], row["statement"]))
+        total = understanding.statement_lines or 0
+        read = understanding.understood_lines or 0
+        return {
+            "measured": True,
+            "total": total,
+            "read": read,
+            "share": round(100 * read / total) if total else 0,
+            "not_read": understanding.not_understood_lines,
+            "kinds": len(rows) + dismissed,
+            "rows": rows[: self.NOT_UNDERSTOOD_LISTED],
+            "more": max(0, len(rows) - self.NOT_UNDERSTOOD_LISTED),
+            "dismissed": dismissed,
+            "dismissed_lines": dismissed_lines,
+            "note": understanding.note,
+        }
+
     def _flow_assessment_data(self, result: ReviewResult) -> dict:
         """Split the flow test cases into failed, passed and not-assessed lists.
 
@@ -1474,6 +1586,8 @@ class ReportGenerator:
                 "id": item.id,
                 "title": item.title,
                 "question": item.question,
+                "statement": item.statement,
+                "impact": item.impact,
                 "nipper_issue": item.nipper_issue,
                 "category": item.category,
                 "severity": item.severity.value.upper(),
@@ -1498,6 +1612,13 @@ class ReportGenerator:
                 "fail": summary.status_counts.get("fail", 0),
                 "pass": summary.status_counts.get("pass", 0),
                 "not_assessed": summary.status_counts.get("not_assessed", 0),
+                # Failed only because some rule allows every service: no rule
+                # names this traffic, so it has no section of its own and is
+                # fixed by the "any service / any IP protocol" finding.
+                "implied_only": sum(
+                    1 for item in summary.results
+                    if item.status == "fail" and not item.matched_rules and item.implied_rules
+                ),
             },
             "evaluated_rule_count": summary.evaluated_rule_count,
             "excluded_disabled_rule_count": summary.excluded_disabled_rule_count,
@@ -1587,6 +1708,7 @@ class ReportGenerator:
                     "evidence": finding.evidence,
                     "relation": finding.rule_relation,
                     "rule_advice": finding.rule_advice,
+                    "explanation": getattr(finding, "explanation", None),
                     # Resolved after truncation, not here.  ``observation_for``
                     # scans every observation the review recorded, and an export
                     # with one observation per rule makes that scan as long as
@@ -1719,9 +1841,38 @@ class ReportGenerator:
                             {"line": step.line_number, "snippet": step.snippet, "note": step.note, "lines": step.excerpt}
                             for step in evidence.proof_chain
                         ],
+                        # The instance in plain words, printed under its figure.
+                        "explanation": instance.get("explanation"),
                     }
                 )
         return chosen
+
+    def _docx_explanation(self, document, explanation) -> None:
+        """The instance's plain-language explanation, under its figure."""
+        if not explanation or not explanation.summary:
+            return
+        clean = lambda text: self._docx_text(text.replace("`", ""))  # noqa: E731
+        heading = document.add_paragraph()
+        heading.paragraph_format.space_before = Pt(4)
+        heading.add_run("Explanation").bold = True
+        document.add_paragraph(clean(explanation.summary))
+        sections = (
+            ("How the configuration shows it", explanation.chain, "List Number"),
+            ("Points to note", explanation.notes, "List Bullet"),
+        )
+        for label, lines, style in sections:
+            if not lines:
+                continue
+            document.add_paragraph().add_run(label).italic = True
+            for line in lines:
+                try:
+                    document.add_paragraph(clean(line), style=style)
+                except KeyError:
+                    document.add_paragraph(clean(f"- {line}"))
+        if explanation.fix_at:
+            fix = document.add_paragraph()
+            fix.add_run("Where to fix it: ").italic = True
+            fix.add_run(clean(explanation.fix_at))
 
     CONFLICT_LABELS = {
         "full-shadow": (
@@ -1977,6 +2128,15 @@ class ReportGenerator:
             entry["location"] = "; ".join(shown) + (f" and {extra} more" if extra > 0 else "")
         return list(collapsed.values())
 
+    @staticmethod
+    def _tracker_rows(result: ReviewResult) -> list:
+        try:
+            from frr.application.action_tracker import ActionTrackerWorkbook
+
+            return ActionTrackerWorkbook().rows(result)
+        except Exception:  # never lose a report to the cross-check
+            return []
+
     def _executive_summary(self, result: ReviewResult) -> str:
         """Lead with the number of distinct conditions, not the instance count.
 
@@ -1992,6 +2152,12 @@ class ReportGenerator:
         }
         statuses = result.finding_status_counts or {}
         controls = len({self._rule_id(finding.id) or finding.title for finding in result.findings})
+        # A network-flow test case with no finding of its own is a section here
+        # and a row in the Action tracker; naming them makes the report total
+        # and the tracker's row count add up (34 + 2 = 36 on a perimeter FTD).
+        flow_rows = sum(
+            1 for row in self._tracker_rows(result) if row.control.upper().startswith("FRR-FLOW-")
+        )
         targets = len(result.inventory_contexts) or 1
         instances = len(result.findings)
         bands = result.risk_summary.band_counts or {}
@@ -2001,14 +2167,20 @@ class ReportGenerator:
         parts = [
             f"This review found {_plural(controls, 'distinct finding')} across "
             f"{_plural(targets, 'review target')}, affecting "
-            f"{_plural(instances, 'rule, interface or setting', 'rules, interfaces or settings')}."
+            f"{_plural(instances, 'rule, interface or setting', 'rules, interfaces or settings')}"
+            + (
+                f", plus {_plural(flow_rows, 'failed network-flow test case')} with no finding of "
+                f"{'its' if flow_rows == 1 else 'their'} own "
+                f"({controls + flow_rows} items in all, one per Action tracker row)."
+                if flow_rows else "."
+            )
         ]
         # Lead with what to do, not with how much there is: the severity counts
         # below are instances and read as a far worse device than the evidence
         # supports if they come first.
         if fix_first or plan_now:
             parts.append(
-                f"{_plural(fix_first, 'finding')} {'is' if fix_first == 1 else 'are'} rated P1 and should be "
+                f"Of those {instances}, {fix_first} {'is' if fix_first == 1 else 'are'} rated P1 and should be "
                 f"fixed first; {plan_now} {'is' if plan_now == 1 else 'are'} rated P2 and should be planned now. "
                 "The Risk Priority section explains how that ordering was reached."
             )
@@ -2029,6 +2201,9 @@ class ReportGenerator:
             "Controls marked MANUAL could not be settled from the export and require assessor evidence "
             "before the final security conclusion is closed."
         )
+        source = getattr(result, "source_document", None) or {}
+        if source.get("summary"):
+            parts.append(source["summary"])
         return " ".join(parts)
 
     def _overall_risk(self, result: ReviewResult) -> str:

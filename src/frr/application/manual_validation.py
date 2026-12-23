@@ -379,12 +379,38 @@ class ManualValidationTaskBuilder:
                     why_manual=template.why,
                     instructions=template.steps,
                     evidence_required=template.evidence,
-                    commands=[f"{vendor}: {command}" for vendor, command in template.commands.items()],
+                    commands=self._commands_for(template.commands, finding),
                     pass_criteria=template.pass_criteria,
                     fail_criteria=template.fail_criteria,
                 )
             )
         return tasks
+
+    #: Vendor family in the device type -> how its command keys begin.
+    _COMMAND_FAMILIES = {
+        "cisco": ("cisco",),
+        "firepower": ("cisco",),
+        "fortinet": ("fortinet", "fortios"),
+        "fortigate": ("fortinet", "fortios"),
+        "palo": ("palo alto",),
+        "pan-os": ("palo alto",),
+        "juniper": ("juniper",),
+        "junos": ("juniper",),
+    }
+
+    def _commands_for(self, commands: dict[str, str], finding: ExplainedFinding) -> list[str]:
+        """This device's commands only; every vendor's where the device is not one of them.
+
+        A Cisco FTD task listed FortiOS, PAN-OS and Junos commands beside its own.
+        """
+        hint = f"{finding.device_type or ''} {finding.context_type or ''}".lower()
+        prefixes = next((value for key, value in self._COMMAND_FAMILIES.items() if key in hint), None)
+        listed = [(vendor, command) for vendor, command in commands.items()]
+        if prefixes:
+            own = [(vendor, command) for vendor, command in listed if vendor.lower().startswith(prefixes)]
+            if own:
+                listed = own
+        return [f"{vendor}: {command}" for vendor, command in listed]
 
     def _template(self, finding: ExplainedFinding) -> ValidationTemplate:
         control = self._control_id(finding.id)

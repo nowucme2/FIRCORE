@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -36,6 +37,10 @@ def create_app() -> FastAPI:
             )
     configure_logging()
     app = FastAPI(title=settings.app_name, version="0.1.0")
+    # A stored review is JSON of up to some hundred megabytes; compressed it
+    # crosses the network about ten times smaller, which is what decides how
+    # long a remote consultant waits for it to open.
+    app.add_middleware(GZipMiddleware, minimum_size=4096, compresslevel=5)
     app.include_router(api_router)
     app.mount("/static", RevalidatingStaticFiles(directory="src/frr/web/static"), name="static")
 

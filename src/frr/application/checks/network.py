@@ -427,8 +427,16 @@ class InterfaceMissingIpCheck(DeterministicCheck):
         if not self.enabled:
             return []
         findings: list[Finding] = []
+        # A trunk parent (``interface Port-channel1`` with ``no ip address``
+        # under ``Port-channel1.40``, ``.80``...) carries tagged VLANs; the
+        # addresses belong on its sub-interfaces, so an address on the parent
+        # would be the misconfiguration, not its absence.
+        carriers = {iface.parent_interface.lower() for iface in model.interfaces if iface.parent_interface}
+        carriers |= {iface.name.rsplit(".", 1)[0].lower() for iface in model.interfaces if "." in iface.name}
         for interface in model.interfaces:
             if is_layer2_port(interface):
+                continue
+            if interface.name.lower() in carriers:
                 continue
             # An ``interface`` block with no body is a port that was never
             # configured.  It has no address because nothing was asked of it,
@@ -555,8 +563,23 @@ class BroadInterVlanAccessCheck(DeterministicCheck):
         if not self.enabled:
             return []
         vlan_by_zone: dict[str, int] = {}
+        # A VLAN that is the internet uplink is the edge, not a segment: a perimeter FTD's VLAN 666 turned
+        # every inbound publish and outbound rule into "inter-VLAN" findings
+        # that restated FRR-POLICY-006/007/015 at a higher severity.
+        # Only an interface the hardening reader found internet-facing (public
+        # address, or the default route's egress with one). A core firewall's
+        # private link to its perimeter stays a segment.
+        # Scoped to ASA/FTD, where it was verified; other vendors keep their
+        # results unchanged.
+        vendor = getattr(model.vendor, "value", model.vendor)
+        uplinks = (
+            {name.lower() for name in model.hardening.internet_zones}
+            if vendor in {"cisco_asa", "cisco_firepower"} else set()
+        )
         for interface in model.interfaces:
             if interface.vlan_id is None:
+                continue
+            if interface.name.lower() in uplinks or (interface.zone or "").lower() in uplinks:
                 continue
             vlan_by_zone[interface.name.lower()] = interface.vlan_id
             if interface.zone:

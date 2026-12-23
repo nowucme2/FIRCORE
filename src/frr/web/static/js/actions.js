@@ -21,7 +21,15 @@ async function runReview() {
   const uploadName = !chosenName || /^(No file selected|Sample )/i.test(chosenName)
     ? `${state.reviewName}.txt`
     : chosenName;
-  data.append("file", new Blob([text], { type: "text/plain" }), uploadName);
+  // A chosen Word/PDF document is sent as the original file, unless the
+  // editor was changed since (then the editor's text is what is reviewed).
+  const sendDocument = state.documentFile && elements.configText.value === state.documentPlaceholder;
+  if (sendDocument) {
+    data.append("file", state.documentFile, state.documentFile.name);
+  } else {
+    state.documentFile = null;
+    data.append("file", new Blob([text], { type: "text/plain" }), uploadName);
+  }
   data.append("custom_checklist", elements.customChecklist.value.trim());
   data.append("storage_folder", elements.storageFolder.value.trim() || "default");
   data.append("review_name", state.reviewName);
@@ -52,6 +60,13 @@ async function runReview() {
     }
 
     const payload = await response.json();
+    if (payload.extracted_config) {
+      // Show what was reviewed: the configuration taken out of the document.
+      elements.configText.value = payload.extracted_config;
+      state.configText = payload.extracted_config.trim();
+      state.documentFile = null;
+      configTextChanged(`${elements.fileName.textContent.trim()} (extracted configuration)`);
+    }
     scan?.done(payload.result, payload);
     state.result = payload.result;
     state.reviewId = payload.history_item?.id || "";

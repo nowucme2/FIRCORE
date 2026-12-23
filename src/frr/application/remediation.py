@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 from frr.application.flow_semantics import display_value
 from frr.application.rule_positions import rule_ref
-from frr.domain.common_model import CommonFirewallModel, SecurityPolicy
+from frr.domain.common_model import CommonFirewallModel, SecurityPolicy, is_ftd
 from frr.domain.findings import (
     ComplianceMapping,
     ExplainedFinding,
@@ -1861,6 +1861,10 @@ class RemediationPlanner:
     def plan(self, finding: ExplainedFinding, contexts: list[CommonFirewallModel], vendor: str) -> RemediationPlan:
         control = _control_of(finding)
         policy, context = _policy_for(finding, contexts)
+        # FTD's running-config is ASA syntax and is read by the ASA parser, but
+        # the device is changed from its manager: ASDM does not run on it.
+        if vendor == "cisco_asa" and any(is_ftd(context.device_type) for context in contexts):
+            vendor = "cisco_firepower"
         facts = _Facts(vendor=vendor, finding=finding, policy=policy, context=context)
         values = facts.values()
         for topic in _GENERIC_WHERE:

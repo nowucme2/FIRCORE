@@ -6,6 +6,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from frr.api.dependencies import require_user
+from frr.api.routes.history import slim_result
 from frr.api.schemas import (
     ManualValidationUpdateRequest,
     ReviewHistoryItemResponse,
@@ -36,7 +37,7 @@ async def update_manual_validation(review_id: str, task_id: str, request: Manual
         record = ReviewHistoryStore(owner=user["sub"]).update_task(review_id, task_id, request.status, request.assessor_notes, request.evidence_record)
     except (FileNotFoundError, KeyError) as exc:
         raise HTTPException(status_code=404, detail="Review or task not found") from exc
-    return ReviewHistoryRecordResponse(item=ReviewHistoryItemResponse(**record.item.__dict__), result=record.result)
+    return ReviewHistoryRecordResponse(item=ReviewHistoryItemResponse(**record.item.__dict__), result=slim_result(record.result))
 
 
 @router.post("/upload", response_model=ReviewResponse)
@@ -51,8 +52,9 @@ async def review_upload(
     usage_window_days: str = Form(""),
     user: dict = Depends(require_user),
 ) -> ReviewResponse:
-    content = await file.read()
-    _validate_config_upload(file.filename, content)
+    original = await file.read()
+    _validate_config_upload(file.filename, original)
+    config_name, content, extraction = await _extract_if_document(file.filename, original)
     client_name = ClientDirectory().resolve_upload_client(user, client)
     stored_files: list[StoredReviewFile] = []
     warnings: list[str] = []
@@ -60,15 +62,28 @@ async def review_upload(
     timestamp_prefix = storage_timestamp()
     friendly_name = review_name.strip() or None
     try:
+        # The extracted configuration is stored first: evidence line numbers
+        # and "open in full configuration" refer to it, not to the document.
         stored_files.append(
             storage.save(
                 storage_folder,
-                file.filename or "firewall-config.txt",
+                config_name,
                 content,
                 display_name=f"{friendly_name}-config" if friendly_name else None,
                 timestamp_prefix=timestamp_prefix,
             )
         )
+        if extraction is not None:
+            stored_files.append(
+                storage.save(
+                    storage_folder,
+                    file.filename or "source-document",
+                    original,
+                    display_name=f"{friendly_name}-source-document" if friendly_name else None,
+                    timestamp_prefix=timestamp_prefix,
+                )
+            )
+            warnings.append(extraction.summary())
     except FileStorageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -109,6 +124,7 @@ async def review_upload(
             usage=usage,
             usage_filename=usage_name,
             usage_window_days=window_days,
+            measure_understanding=True,
         )
     except ConfigurationParseError as exc:
         registry.fail(scan_id, str(exc))
@@ -118,6 +134,7 @@ async def review_upload(
     except Exception as exc:
         registry.fail(scan_id, f"{type(exc).__name__}: {exc}")
         raise
+    result = _with_source_document(result, extraction)
     history_item = ReviewHistoryStore(owner=user["sub"]).save(
         folder=stored_files[0].folder,
         filename=stored_files[0].filename,
@@ -129,7 +146,8 @@ async def review_upload(
     warnings.extend(service.warnings)
     warnings.extend(_usage_notes(result))
     return ReviewResponse(
-        result=result,
+        extracted_config=extraction.config_text if extraction is not None else None,
+        result=slim_result(result),
         stored_files=[StoredFileResponse(**item.__dict__) for item in stored_files],
         history_item=ReviewHistoryItemResponse(**history_item.__dict__),
         warnings=warnings,
@@ -154,22 +172,23 @@ async def review_rescan(
     if baseline.item.review_type != "scan":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A rescan must use an original scan as its baseline")
 
-    content = await file.read()
-    _validate_config_upload(file.filename, content)
+    original = await file.read()
+    _validate_config_upload(file.filename, original)
+    config_name, content, extraction = await _extract_if_document(file.filename, original)
     storage = ReviewFileStorage(owner=user["sub"])
     timestamp_prefix = storage_timestamp()
     friendly_name = review_name.strip() or f"{baseline.item.filename}-rescan"
     try:
         stored = storage.save(
             storage_folder,
-            file.filename or "firewall-config.txt",
+            config_name,
             content,
             display_name=f"{friendly_name}-config",
             timestamp_prefix=timestamp_prefix,
         )
     except FileStorageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    warnings: list[str] = []
+    warnings: list[str] = [extraction.summary()] if extraction is not None else []
     extra_files: list[StoredReviewFile] = []
     usage, usage_name = await _read_usage_file(
         usage_file, storage, storage_folder, friendly_name, timestamp_prefix, extra_files, warnings
@@ -189,6 +208,7 @@ async def review_rescan(
             usage=usage,
             usage_filename=usage_name,
             usage_window_days=window_days,
+            measure_understanding=True,
         )
     except ConfigurationParseError as exc:
         registry.fail(scan_id, str(exc))
@@ -253,6 +273,7 @@ async def review_rescan(
             + ".",
         }
     )
+    result = _with_source_document(result, extraction)
     history_item = history.save(
         folder=stored.folder,
         filename=stored.filename,
@@ -265,7 +286,8 @@ async def review_rescan(
     AuditLog().record(user["sub"], "review.rescan", history_item.id)
     warnings.extend(service.warnings)
     return ReviewResponse(
-        result=result,
+        extracted_config=extraction.config_text if extraction is not None else None,
+        result=slim_result(result),
         stored_files=[StoredFileResponse(**item.__dict__) for item in [stored, *extra_files]],
         history_item=ReviewHistoryItemResponse(**history_item.__dict__),
         warnings=warnings,
@@ -350,8 +372,35 @@ def storage_timestamp() -> str:
     return datetime.now(UTC).strftime("%Y%m%d%H%M%S")
 
 
+async def _extract_if_document(filename: str | None, content: bytes):
+    """A Word/PDF upload becomes its extracted configuration; anything else is unchanged.
+
+    Returns ``(config_filename, config_bytes, extraction)``; ``extraction`` is
+    ``None`` for a configuration file.
+    """
+    from frr.application.document_config import DocumentExtractionError, extract_config, is_document
+
+    name = filename or "firewall-config.txt"
+    if not is_document(name):
+        return name, content, None
+    try:
+        extraction = await run_in_threadpool(extract_config, name, content)
+    except DocumentExtractionError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    stem = Path(name).stem
+    return f"{stem}-extracted-config.txt", extraction.config_text.encode("utf-8"), extraction
+
+
+def _with_source_document(result, extraction):
+    if extraction is None:
+        return result
+    return result.model_copy(update={"source_document": extraction.as_dict()})
+
+
 def _validate_config_upload(filename: str | None, content: bytes) -> None:
-    allowed = {".txt", ".conf", ".cfg", ".xml", ".json", ".log"}
+    # .exp is a SonicWall export; .docx/.pdf carry a configuration inside a
+    # document and are extracted before the scan (see document_config).
+    allowed = {".txt", ".conf", ".cfg", ".xml", ".json", ".log", ".exp", ".docx", ".pdf"}
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Configuration file exceeds the upload limit")
     if Path(filename or "").suffix.lower() not in allowed:

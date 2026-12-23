@@ -34,7 +34,31 @@ def get_history(review_id: str, user: dict = Depends(require_user)) -> ReviewHis
         record = ReviewHistoryStore(owner=user["sub"]).get(review_id)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found") from exc
-    return record_response(record)
+    response = record_response(record)
+    from frr.api.routes.assistant import remember_opened_review
+
+    remember_opened_review(user, review_id, record.result)
+    return for_browser(response)
+
+
+def slim_result(result):
+    """The result as the browser receives it.
+
+    ``relationship_summary`` holds every rule-to-object link and path the
+    relationship engine found: 36 MB on a 16,000-entry FTD, and the web UI
+    never reads it (the Relations view asks the trace and query routes, and
+    reports read the stored record on the server). Sending it made a large
+    review too heavy to open.
+    """
+    from frr.domain.findings import RelationshipSummary
+
+    if not result.relationship_summary.policies and not result.relationship_summary.topology_paths:
+        return result
+    return result.model_copy(update={"relationship_summary": RelationshipSummary()})
+
+
+def for_browser(response: ReviewHistoryRecordResponse) -> ReviewHistoryRecordResponse:
+    return response.model_copy(update={"result": slim_result(response.result)})
 
 
 def record_response(record) -> ReviewHistoryRecordResponse:

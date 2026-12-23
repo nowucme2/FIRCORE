@@ -18,6 +18,8 @@ from frr.application.policy_conflict_engine import PolicyConflictEngine
 from frr.application.proof_excerpt import ExcerptBuilder, attach_excerpts
 from frr.application.reachability_engine import ReachabilityEngine
 from frr.application.relationship_engine import RelationshipEngine
+from frr.application.config_understanding import ConfigUnderstandingAnalyzer, LearnedVocabulary
+from frr.application.finding_explainer import FindingExplainer
 from frr.application.remediation import RemediationPlanner
 from frr.application.review_engine import ReviewEngine
 from frr.application.risk_assessment import RiskAssessmentBuilder
@@ -47,6 +49,8 @@ from frr.infrastructure.parsers.sonicwall.exp_config import looks_like_exp
 from frr.infrastructure.usage import UsageExport
 
 _RULE_NAME_TOKENS = re.compile(r'"([^"]+)"|<member>([^<]+)</member>|\bobject(?:-group)?\s+(\S+)')
+#: The control a finding id names: ``<context>:FRR-POLICY-006:<acl>:<entry>``.
+_CONTROL_ID = re.compile(r"\bFRR-[A-Z0-9]+-\d+\b")
 
 
 def _rule_object_names(raw: str) -> list[str]:
@@ -832,6 +836,7 @@ class ReviewService:
         usage: UsageExport | None = None,
         usage_filename: str | None = None,
         usage_window_days: int | None = None,
+        measure_understanding: bool = False,
     ) -> ReviewResult:
         self.warnings = []
         self._reject_assessor_report(config_text)
@@ -916,6 +921,11 @@ class ReviewService:
         risk_summary = RiskAssessmentBuilder(self.rule_catalog).assign(
             explained, contexts, expanded_contexts
         )
+        # Written last, from the proof, risk and manual-validation reason the
+        # steps above attached, so the explanation states only proven facts.
+        explainer = FindingExplainer()
+        explainer.attach(explained, contexts, expanded_contexts, manual_tasks)
+        explainer.attach_flow(flow_assessment)
         self._order_findings(explained)
         # The checklist answers each row with a control's verdict, so it needs
         # the findings and the catalog, not just the raw text.
@@ -964,10 +974,22 @@ class ReviewService:
         result = apply_positions(result)
         # How to fix each finding, in terms of its rule and this vendor.
         result = RemediationPlanner().attach(result)
-        return result.model_copy(update={
+        update = {
             "device_kind": device_kind(model),
             "context_word": context_word(inventory.vendor.value),
-        })
+        }
+        if measure_understanding:
+            # Which statements the tool did not read (see config_understanding).
+            # Opt-in: it parses the configuration again once per statement
+            # family not measured before, which a scan from the web asks for and
+            # unit tests do not.
+            try:
+                update["config_understanding"] = ConfigUnderstandingAnalyzer(
+                    self.parsers.parse_inventory, LearnedVocabulary()
+                ).analyze(config_text, inventory.vendor.value)
+            except Exception as error:  # never lose a review to this section
+                self.warnings.append(f"The not-understood configuration could not be measured: {error}")
+        return result.model_copy(update=update)
 
     def _classify_finding(self, finding: ExplainedFinding) -> ExplainedFinding:
         # A conclusion drawn from a platform default is not observed in the
@@ -1109,8 +1131,78 @@ class ReviewService:
                 self._with_context(finding, context)
                 for finding in self.review_engine.analyze(context, raw_context, device_scope=context is owner)
             ]
-            findings.extend(self._without_inactive_rules(produced, context))
+            findings.extend(self._one_per_manager_rule(self._without_inactive_rules(produced, context), context))
         return findings
+
+    #: Proof lines kept on a finding merged across one manager rule's entries.
+    _MERGED_PROOF_LINES = 3
+
+    def _one_per_manager_rule(self, findings: list[Finding], context: CommonFirewallModel) -> list[Finding]:
+        """Report a rule property once per manager rule, not once per entry.
+
+        Firepower Management Center and Cisco Security Manager compile one rule
+        an administrator wrote into many ACEs, one per source x destination x
+        service, all carrying the same ``rule-id`` (``SecurityPolicy.rule_uid``).
+        A check that reads each ACE raised the same finding for every one: on
+        a 38,771-entry FTD one rule produced 1,408 identical "any source"
+        findings, 14,344 in all, and the stored review grew to 260 MB, too
+        large for the browser to open. The fix belongs to the rule the reader
+        edits in the manager, so findings from the same control, with the same
+        title and severity, on entries of the same manager rule become one,
+        keeping the first entries as proof and counting the rest.
+        """
+        uid_of = {
+            (policy.rulebase_name, policy.sequence): policy.rule_uid
+            for policy in context.security_policies
+            if policy.rule_uid and policy.sequence is not None
+        }
+        if not uid_of:
+            return findings
+        groups: dict[tuple, list[Finding]] = {}
+        ordered: list[tuple | Finding] = []
+        for finding in findings:
+            uid = uid_of.get((finding.rulebase_name, finding.policy_sequence))
+            control = _CONTROL_ID.search(finding.id)
+            if uid is None or control is None:
+                ordered.append(finding)
+                continue
+            key = (control.group(0), uid, finding.title, finding.severity)
+            if key not in groups:
+                groups[key] = []
+                ordered.append(key)
+            groups[key].append(finding)
+        merged: list[Finding] = []
+        for entry in ordered:
+            if isinstance(entry, Finding):
+                merged.append(entry)
+                continue
+            members = groups[entry]
+            lead = members[0]
+            if len(members) == 1:
+                merged.append(lead)
+                continue
+            proof = [item for member in members[: self._MERGED_PROOF_LINES] for item in member.evidence]
+            sequences = [member.policy_sequence for member in members if member.policy_sequence is not None]
+            rest = len(members) - self._MERGED_PROOF_LINES
+            if rest > 0:
+                proof.append(
+                    Evidence(
+                        location=f"{lead.rulebase_name}:{min(sequences)}-{max(sequences)}",
+                        detail=(
+                            f"The same condition holds on {rest} more "
+                            f"{'entry' if rest == 1 else 'entries'} generated from this rule "
+                            f"({entry[1]}), {len(members)} in all, entries {min(sequences)} to "
+                            f"{max(sequences)} of {lead.rulebase_name}. One change to the rule "
+                            "in the management console fixes all of them."
+                        ),
+                        device_name=lead.device_name,
+                        context_name=lead.context_name,
+                        context_type=lead.context_type,
+                        proof_status="derived",
+                    )
+                )
+            merged.append(lead.model_copy(update={"evidence": proof}))
+        return merged
 
     #: Rulebase-hygiene controls that are about the rule as written, so they
     #: still apply to a rule whose schedule has ended.

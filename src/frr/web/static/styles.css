@@ -2977,3 +2977,36 @@ marker.band-P3 path, marker.band-P4 path { fill: #d8c35a; }
 .proof-chain { margin-top: 6px; }
 .proof-chain ol { margin: 4px 0 0 18px; padding: 0; }
 .proof-chain li { margin: 3px 0; overflow-wrap: anywhere; }
+
+/* Plain-language explanation at the top of a finding's Overview. */
+.finding-explanation { border: 1px solid var(--border, rgba(127,127,127,.3)); border-left: 3px solid var(--accent, #4c8dff); border-radius: 6px; padding: 10px 14px; margin: 8px 0 12px; }
+.finding-explanation h4 { margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; }
+.finding-explanation h4 span { font-size: .78em; font-weight: 400; opacity: .7; }
+.finding-explanation h5 { margin: 10px 0 4px; font-size: .9em; }
+.finding-explanation .explanation-summary { margin: 0; }
+.finding-explanation ol, .finding-explanation ul { margin: 2px 0 0 18px; padding: 0; }
+.finding-explanation li { margin: 3px 0; overflow-wrap: anywhere; }
+.finding-explanation code { font-size: .88em; padding: 0 3px; border-radius: 3px; background: rgba(127,127,127,.15); overflow-wrap: anywhere; }
+
+/* "Not understood": configuration statements the tool does not read. */
+.understanding-intro { max-width: 100ch; margin: 4px 0 10px; }
+.understanding-intro p { margin: 6px 0; }
+.understanding-group { margin: 14px 0 18px; }
+.understanding-group h3 { font-size: 14.5px; margin: 0 0 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; overflow-wrap: anywhere; }
+.understanding-group h3 .muted-text { font-size: 12.5px; font-weight: 400; }
+.understanding-card { border: 1px solid var(--border, #243249); border-left: 3px solid var(--amber, #ffb454); border-radius: 8px; padding: 10px 14px; margin: 8px 0; min-width: 0; }
+.understanding-card header { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.understanding-card header code { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.understanding-sample { margin: 8px 0 6px; padding: 6px 8px; border-radius: 6px; background: rgba(127, 127, 127, 0.1); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; }
+.understanding-lines { margin: 4px 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.understanding-lines .link-button { padding: 0 2px; }
+.understanding-decision { margin: 6px 0; padding: 6px 8px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.understanding-decision.decision-needs_check { background: rgba(245, 159, 0, 0.12); }
+.understanding-decision.decision-not_relevant { background: rgba(47, 182, 122, 0.1); }
+.understanding-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.understanding-note { flex: 1 1 260px; min-width: 0; }
+.understanding-row { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; flex-wrap: wrap; }
+.understanding-row code { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .understanding-actions .secondary-action { flex: 1 1 100%; }
+}

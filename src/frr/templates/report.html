@@ -107,7 +107,11 @@
     .poc-step { margin-top: 8px; font-style: italic; }
     .proof-tag { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 10px; background: #eef2f7;
                  color: #475569; font-size: 11px; }
+    .explanation { margin: 4px 0 16px; padding: 8px 12px; border-left: 3px solid #1e3a8a; background: #f6f8fb; }
+    .explanation p { margin: 4px 0; }
+    .explanation ol, .explanation ul { margin: 2px 0 6px 20px; padding: 0; }
     .poc-note { font-size: 12px; color: #5f6b7a; margin: -6px 0 12px; }
+    .assessor-comment { border-left: 3px solid #9aa5b1; background: #f5f7fa; padding: 6px 10px; margin: 0 0 12px; font-size: 13px; color: #3e4c59; }
     @media print {
       .poc-code td.tx { white-space: pre-wrap; word-break: break-all; }
       .poc-code td.ln { white-space: nowrap; width: 3.2em; }
@@ -161,6 +165,8 @@
       </span>
     </summary>
     <div class="control-body">
+      {% if group.assessor_comment %}<p class="assessor-comment"><strong>Assessor comment:</strong> {{ group.assessor_comment }}</p>
+      <h4>Description</h4>{% endif %}
       <p>{{ group.description }}</p>
       {% if group.pocs %}
       <h4>Proof of concept</h4>
@@ -181,6 +187,12 @@
         {% endfor %}
       </figure>
       {% if not poc.lines and poc.context %}<p class="poc-note">Read from {{ poc.context }}.</p>{% endif %}
+      {% if poc.explanation and poc.explanation.summary %}<div class="explanation">
+        <p><strong>Explanation.</strong> {{ poc.explanation.summary | replace("`", "") }}</p>
+        {% if poc.explanation.chain %}<p class="small"><em>How the configuration shows it</em></p><ol>{% for line in poc.explanation.chain %}<li>{{ line | replace("`", "") }}</li>{% endfor %}</ol>{% endif %}
+        {% if poc.explanation.notes %}<p class="small"><em>Points to note</em></p><ul>{% for line in poc.explanation.notes %}<li>{{ line | replace("`", "") }}</li>{% endfor %}</ul>{% endif %}
+        {% if poc.explanation.fix_at %}<p><em>Where to fix it:</em> {{ poc.explanation.fix_at | replace("`", "") }}</p>{% endif %}
+      </div>{% endif %}
       {% endfor %}
       {% if group.count > group.pocs | length %}<p class="poc-note">{{ group.pocs | length }} of {{ group.count }} instances shown, the most exposed first. Every instance's own line is quoted in <em>Affected targets and evidence</em> below.</p>{% endif %}
       {% endif %}
@@ -369,11 +381,27 @@
   {% if result.analysis_coverage.gaps %}<h3>Known gaps</h3><ul>{% for gap in result.analysis_coverage.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
   {% if result.analysis_coverage.unsupported_capabilities %}<h3>Manual or unsupported areas</h3><ul>{% for gap in result.analysis_coverage.unsupported_capabilities %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
 
+  {% if data.not_understood.measured %}
+  <h3>Configuration the tool did not read</h3>
+  <p>The tool read {{ "{:,}".format(data.not_understood.read) }} of the {{ "{:,}".format(data.not_understood.total) }} configuration lines ({{ data.not_understood.share }}%).
+  {{ "{:,}".format(data.not_understood.not_read) }} lines, of {{ data.not_understood.kinds }} kinds of statement, are not read by any part of the tool,
+  so no finding in this report can come from them. Each kind was tested by removing it and reading the configuration again: what the tool knew about the device did not change.
+  {% if data.not_understood.dismissed %}{{ data.not_understood.dismissed }} of these kinds ({{ "{:,}".format(data.not_understood.dismissed_lines) }} lines) were reviewed by an assessor and marked not security relevant; they are not listed.{% endif %}
+  {% if data.not_understood.rows %}The rest are listed below; any that could weaken the device should be reviewed by hand.{% endif %}
+  {% if data.not_understood.note %}{{ data.not_understood.note }}{% endif %}</p>
+  {% if data.not_understood.rows %}
+  <table class="small"><thead><tr><th>Statement</th><th>Where</th><th>Lines</th><th>Example</th><th>Status</th></tr></thead>
+  <tbody>{% for row in data.not_understood.rows %}<tr><td><code>{{ row.statement }}</code></td><td>{{ row.block }}</td><td>{{ row.lines }} (line {{ row.first_lines }})</td><td><code>{{ row.example }}</code></td><td>{{ row.status }}{% if row.note %}: {{ row.note }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% if data.not_understood.more %}<p class="small">{{ data.not_understood.more }} more kinds of statement are listed in the review.</p>{% endif %}
+  {% endif %}
+  {% endif %}
+
   <h3>Rule-level analysis</h3>
   <ul class="small">
     <li><strong>Network-flow test cases:</strong> {{ data.flow_assessment.counts.fail }} failed, {{ data.flow_assessment.counts.pass }} passed,
       {{ data.flow_assessment.counts.not_assessed }} not assessed, over {{ data.flow_assessment.evaluated_rule_count }} enabled allow rules.
-      Failures are reported under <a href="#technical-findings">Confirmed Vulnerabilities</a>; passes are listed in the Appendix.</li>
+      Failures are reported under <a href="#technical-findings">Confirmed Vulnerabilities</a>; passes are listed in the Appendix.{% if data.flow_assessment.counts.implied_only %}
+      {{ data.flow_assessment.counts.implied_only }} of the failures have no rule of their own: they fail only because rules allow any service, and are fixed by that finding.{% endif %}</li>
     <li><strong>Rule ordering:</strong> {% if data.conflict_groups %}{% for group in data.conflict_groups %}{{ group.label | lower }} on {{ group.rule_count }} rule{% if group.rule_count != 1 %}s{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}, reported as findings (shadowed, contradicting and overlapping rules){% else %}no ordered conflict was confirmed{% endif %}.</li>
     <li><strong>NAT and route reachability:</strong> {% if data.reachability_groups %}{% for group in data.reachability_groups %}{{ group.label | lower }} for {{ group.count }} polic{% if group.count == 1 %}y{% else %}ies{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}. A path is confirmed only when policy, translation, routing and egress interface all correlate; a rule with no route at all is a finding{% else %}no paths were traced{% endif %}.</li>
     <li><strong>Rule usage (hit counts):</strong> {{ data.rule_usage }}</li>

@@ -863,9 +863,28 @@ elements.configFile.addEventListener("change", async () => {
     return;
   }
   elements.fileName.textContent = file.name;
+  // A Word or PDF document is sent as it is: the server extracts the
+  // configuration from it. Read as text it would be binary noise.
+  if (/\.(docx|pdf)$/i.test(file.name)) {
+    state.documentFile = file;
+    elements.configText.value = documentPlaceholder(file.name);
+    state.documentPlaceholder = elements.configText.value;
+    configTextChanged(file.name);
+    return;
+  }
+  state.documentFile = null;
   elements.configText.value = await file.text();
   configTextChanged(file.name);
 });
+
+function documentPlaceholder(name) {
+  return (
+    `# ${name}\n` +
+    "# This is a Word/PDF document. When you run the review, the device configuration is\n" +
+    "# extracted from it (report text, page headers and wrapped lines are handled) and\n" +
+    "# the extracted configuration is shown here, with the line numbers the findings use.\n"
+  );
+}
 
 elements.checklistFile.addEventListener("change", () => {
   const file = elements.checklistFile.files[0];
@@ -957,6 +976,7 @@ elements.inventorySummary.addEventListener("click", (event) => {
 });
 
 elements.coverageTabButton.addEventListener("click", () => switchResultTab("coverage"));
+elements.understandingTabButton?.addEventListener("click", () => switchResultTab("understanding"));
 
 elements.checklistTabButton.addEventListener("click", () => switchResultTab("checklist"));
 

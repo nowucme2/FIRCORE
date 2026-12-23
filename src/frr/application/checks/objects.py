@@ -4,7 +4,7 @@ import ipaddress
 import re
 
 from frr.application.checks.base import DeterministicCheck
-from frr.domain.common_model import CommonFirewallModel, FirewallVendor
+from frr.domain.common_model import CommonFirewallModel, FirewallVendor, is_ftd
 from frr.domain.findings import Evidence, Finding
 
 
@@ -130,6 +130,21 @@ class _ObjectReferenceCheck(DeterministicCheck):
             "panw-highrisk-ip-list",
             "panw-known-ip-list",
             "panw-torexit-ip-list",
+            # Firepower system objects: present in every FTD export whether or
+            # not a rule uses them, and not deletable.
+            "any-ipv4",
+            "any-ipv6",
+            "ipv4-private-10.0.0.0-8",
+            "ipv4-private-172.16.0.0-12",
+            "ipv4-private-192.168.0.0-16",
+            "ipv4-private-all-rfc1918",
+            "ipv4-link-local",
+            "ipv4-multicast",
+            "ipv4-benchmark-tests",
+            "ipv6-ipv4-mapped",
+            "ipv6-link-local",
+            "ipv6-private-unique-local-addresses",
+            "ipv6-to-ipv4-relay-anycast",
         }
     )
 
@@ -215,9 +230,10 @@ class UnusedAddressObjectCheck(_ObjectReferenceCheck):
     id = "FRR-OBJECT-001"
     model_form = "raw"
 
-    #: Names listed in the evidence. The finding states the full count; the
-    #: sample keeps one entry readable in a rendered report.
-    SAMPLE_SIZE = 12
+    #: Names per evidence entry. Every unused object is listed, because the list
+    #: is what the client is asked to clean up; past this many it continues in
+    #: further entries, so no single one becomes unreadable in a report.
+    ENTRY_SIZE = 50
 
     def run(self, model: CommonFirewallModel) -> list[Finding]:
         # Without a rulebase there is nothing to be referenced from, so every
@@ -227,26 +243,60 @@ class UnusedAddressObjectCheck(_ObjectReferenceCheck):
         unused = self.unused(model)
         if not unused:
             return []
-        shown = unused[: self.SAMPLE_SIZE]
-        detail = ", ".join(f"{item.name} = {item.value}" for item in shown)
-        if len(unused) > len(shown):
-            detail += f", and {len(unused) - len(shown)} more"
         context = model.context_name or model.device_name or "this device"
         return [
             self.finding(
                 finding_id=f"{self.id}:{context}",
-                evidence=[
-                    Evidence(
-                        location="address_objects",
-                        detail=f"{len(unused)} of {len(model.address_objects)} address objects are "
-                        f"referenced by no policy, NAT rule or group: {detail}.",
-                    )
-                ],
+                evidence=self._evidence(model, unused),
                 title_values={"context": context, "count": str(len(unused))},
                 target_values={"attribution_confidence": "confirmed"},
             )
         ]
 
+    def _evidence(self, model: CommonFirewallModel, unused: list) -> list[Evidence]:
+        total = len(unused)
+        details = []
+        for start in range(0, total, self.ENTRY_SIZE):
+            chunk = unused[start : start + self.ENTRY_SIZE]
+            names = ", ".join(f"{item.name} = {item.value}" for item in chunk)
+            last = start + len(chunk)
+            if start:
+                details.append(f"Unused address objects {start + 1} to {last} of {total}: {names}.")
+                continue
+            more = f" (1 to {last} of {total}; the rest are listed below)" if total > last else ""
+            details.append(
+                f"{total} of {len(model.address_objects)} address objects are "
+                f"referenced by no policy, NAT rule or group{more}: {names}."
+            )
+        routed = self._routed(model, unused)
+        for start in range(0, len(routed), self.ENTRY_SIZE):
+            chunk = routed[start : start + self.ENTRY_SIZE]
+            details.append(
+                "Check before removing. These have the same address as a static route or its gateway, "
+                "and an FTD export shows routes by address only, so a route may still use the object: "
+                f"{', '.join(item.name for item in chunk)}."
+            )
+        return [Evidence(location="address_objects", detail=detail) for detail in details]
+
+    @staticmethod
+    def _routed(model: CommonFirewallModel, unused: list) -> list:
+        """Unused objects whose address a static route carries, on FTD only.
+
+        The manager builds an FTD route from network objects and deploys the
+        bare address, so the export cannot show that the object is in use.
+        """
+        if not is_ftd(model.device_type):
+            return []
+
+        def network(value: str | None):
+            try:
+                return ipaddress.ip_network("/".join((value or "").split()), strict=False)
+            except ValueError:
+                return None
+
+        carried = {network(value) for route in model.routes for value in (route.destination, route.gateway)}
+        carried.discard(None)
+        return [item for item in unused if network(item.value) in carried]
 
     def unused(self, model: CommonFirewallModel) -> list:
         """The address objects nothing references; shared with the Relationships view."""

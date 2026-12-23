@@ -41,7 +41,7 @@ class _NatIndex:
     export). Matches come back in table order.
     """
 
-    def __init__(self, nat_policies, side: str) -> None:
+    def __init__(self, nat_policies, side: str, skip_identity: bool = False) -> None:
         # A record that translates neither address performs no translation, so
         # it cannot be one of two competing for an endpoint. A SonicWall writes
         # one such row per management service, each matching ``any`` source,
@@ -50,10 +50,15 @@ class _NatIndex:
         self.by_text: dict[str, set[int]] = {}
         ranges: dict[int, list[tuple[int, int, int]]] = {4: [], 6: []}
         for position, nat in enumerate(self.records):
-            for text in (
-                nat.source if side == "source" else nat.destination,
-                nat.translated_source if side == "source" else nat.translated_destination,
-            ):
+            original = nat.source if side == "source" else nat.destination
+            translated = nat.translated_source if side == "source" else nat.translated_destination
+            # An identity mapping (ASA twice NAT ``source static any any
+            # destination static PUB REAL``) leaves this side untouched. Indexing
+            # it made every ``any``-source rule match all 14 such NATs on a
+            # perimeter FTD and read as "two NAT rules compete".
+            if skip_identity and original and translated and original.lower() == translated.lower():
+                continue
+            for text in (original, translated):
                 if not text:
                     continue
                 self.by_text.setdefault(text.lower(), set()).add(position)
@@ -212,7 +217,9 @@ class ReachabilityEngine:
         if cached is None:
             index = cache.get(("index", side))
             if index is None:
-                index = cache[("index", side)] = _NatIndex(model.nat_policies, side)
+                index = cache[("index", side)] = _NatIndex(
+                    model.nat_policies, side, skip_identity=self._asa_nat(model)
+                )
             cached = cache[key] = index.matching(value)
         return cached
 
@@ -229,14 +236,14 @@ class ReachabilityEngine:
         effective_destinations = []
         for source in sources:
             matches = self._nat_for(model, "source", source)
-            ambiguous_nat = ambiguous_nat or len(matches) > 1
+            ambiguous_nat = ambiguous_nat or self._competing(matches, "source", model)
             nat_matches.extend(matches)
-            effective_sources.append(self._translated_value(source, matches, "source"))
+            effective_sources.append(self._translated_value(source, matches, "source", model))
         for destination in destinations:
             matches = self._nat_for(model, "destination", destination)
-            ambiguous_nat = ambiguous_nat or len(matches) > 1
+            ambiguous_nat = ambiguous_nat or self._competing(matches, "destination", model)
             nat_matches.extend(matches)
-            effective_destinations.append(self._translated_value(destination, matches, "destination"))
+            effective_destinations.append(self._translated_value(destination, matches, "destination", model))
         nat_matches = list({nat.id: nat for nat in nat_matches}.values())
         if nat_matches and not ambiguous_nat:
             evidence.extend(ReachabilityEvidence(stage="nat", detail=self._nat_detail(nat)) for nat in nat_matches)
@@ -288,8 +295,38 @@ class ReachabilityEngine:
     def _value_matches(self, original: str | None, translated: str | None, value: str) -> bool:
         return bool((original and self._overlaps(original, value)) or (translated and self._overlaps(translated, value)))
 
-    def _translated_value(self, value: str, matches: list[NatPolicy], role: str) -> str:
-        if len(matches) != 1:
+    #: ASA/FTD twice NAT: the only platform whose ``source static any any
+    #: destination static PUB REAL`` the identity and same-mapping rules below
+    #: were verified on. Every other vendor keeps the original logic, so its
+    #: results do not move.
+    _IDENTITY_NAT_VENDORS = {"cisco_asa", "cisco_firepower"}
+
+    def _asa_nat(self, model) -> bool:
+        vendor = getattr(model.vendor, "value", model.vendor)
+        return vendor in self._IDENTITY_NAT_VENDORS
+
+    def _competing(self, matches: list[NatPolicy], role: str, model=None) -> bool:
+        """True when the endpoint's translation depends on which NAT rule wins.
+
+        Several NAT rules that map the endpoint the same way -- one per published
+        port, one public address -> one server for 443, 6443 and 9743 -- give the
+        same result whichever applies, so they do not compete.
+        """
+        if len(matches) < 2:
+            return False
+        if model is None or not self._asa_nat(model):
+            return True
+        pairs = {
+            (
+                (nat.source if role == "source" else nat.destination) or "",
+                (nat.translated_source if role == "source" else nat.translated_destination) or "",
+            )
+            for nat in matches
+        }
+        return len({pair[0].lower() for pair in pairs}) > 1 or len({pair[1].lower() for pair in pairs}) > 1
+
+    def _translated_value(self, value: str, matches: list[NatPolicy], role: str, model=None) -> str:
+        if not matches or self._competing(matches, role, model):
             return value
         nat = matches[0]
         original = nat.source if role == "source" else nat.destination

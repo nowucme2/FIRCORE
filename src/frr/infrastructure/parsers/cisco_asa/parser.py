@@ -38,7 +38,7 @@ class CiscoAsaParser(HeuristicParser):
         one real switch whose remaining lists are all management restrictions.
         """
         lines = [line.strip() for line in config_text.splitlines()]
-        management_only = self._management_only_acls(lines)
+        management_only = self._management_only_acls(lines) | self._vpn_selector_only_acls(lines)
         entries = 0
         for line in lines:
             found = self._ACE_LINE.match(line)
@@ -74,6 +74,7 @@ class CiscoAsaParser(HeuristicParser):
             self._apply_device_settings(model, config_text)
             self._enrich_asa_bindings(model, config_text)
             self._reclassify_management_acls(model, config_text)
+            self._drop_vpn_selector_acls(model, config_text)
             self._apply_layer2_defaults(model, config_text)
             model.nat_policies = self._parse_nat_policies(config_text)
             self._parse_accounts_and_routing(model, config_text)
@@ -106,6 +107,7 @@ class CiscoAsaParser(HeuristicParser):
             model.nat_policies = self._parse_nat_policies(body)
             self._apply_device_settings(model, body)
             self._enrich_asa_bindings(model, body)
+            self._drop_vpn_selector_acls(model, body)
             self._parse_accounts_and_routing(model, body)
             parsed.append(model)
         return ParsedFirewallInventory(
@@ -286,6 +288,42 @@ class CiscoAsaParser(HeuristicParser):
             if global_bpduguard and interface.portfast_enabled:
                 interface.bpdu_guard_enabled = True
 
+    _VPN_SELECTOR_REFERENCE = re.compile(r"^crypto\s+map\s+\S+\s+\d+\s+match\s+address\s+(\S+)", re.IGNORECASE)
+    _TRAFFIC_BINDING = re.compile(
+        r"^(?:ip(?:v6)?\s+)?(?:access-group|traffic-filter)\s+(\S+)\s+(?:in|out|global)\b", re.IGNORECASE
+    )
+
+    def _vpn_selector_only_acls(self, lines: list[str]) -> set[str]:
+        """Lists named by ``crypto map ... match address`` and bound to no traffic path."""
+        selectors: set[str] = set()
+        bound: set[str] = set()
+        for line in lines:
+            if found := self._VPN_SELECTOR_REFERENCE.match(line):
+                selectors.add(found.group(1).lower())
+            elif found := self._TRAFFIC_BINDING.match(line):
+                bound.add(found.group(1).lower())
+        # Only where the device applies a real rulebase: an export whose sole
+        # list is a crypto selector keeps the result it always had.
+        if not bound:
+            return set()
+        return selectors - bound
+
+    def _drop_vpn_selector_acls(self, model: CommonFirewallModel, config_text: str) -> None:
+        """Remove access lists that only select VPN traffic from the rulebase.
+
+        ``crypto map M 1 match address ACL`` names the traffic that enters the
+        tunnel; the list permits nothing through the firewall. Scored as a rule,
+        the site-to-site list on a perimeter FTD (``|s2sAcl|<uuid>``) was
+        reported as an allow rule with any service, no logging, no description
+        and as the end of a rulebase without a deny-all.
+        """
+        selector_only = self._vpn_selector_only_acls([raw.strip() for raw in config_text.splitlines()])
+        if selector_only:
+            model.security_policies = [
+                policy for policy in model.security_policies
+                if (policy.rulebase_name or "").lower() not in selector_only
+            ]
+
     def _reclassify_management_acls(self, model: CommonFirewallModel, config_text: str) -> None:
         """Move management-plane access lists out of the security rulebase.
 
@@ -457,6 +495,9 @@ class CiscoAsaParser(HeuristicParser):
         # finding is titled after the entry's line number, which identifies
         # nothing in the console the reader has to open to act on it.
         rule_names: dict[str, str] = {}
+        #: Every manager rule name, including the ``L5 RULE:`` form an FTD
+        #: writes. Used only to label the entry (see below), never to rename it.
+        rule_labels: dict[str, str] = {}
         for line in lines:
             remark = re.match(
                 r"access-list\s+\S+\s+remark\s+rule-id\s+(\S+?):\s*"
@@ -466,6 +507,13 @@ class CiscoAsaParser(HeuristicParser):
             )
             if remark:
                 rule_names.setdefault(remark.group(1), remark.group(2).strip())
+            label = re.match(
+                r"access-list\s+\S+\s+remark\s+rule-id\s+(\S+?):\s*L\d+\s+RULE:\s*(.+)$",
+                line,
+                re.IGNORECASE,
+            )
+            if label:
+                rule_labels.setdefault(label.group(1), label.group(2).strip())
 
         sequence_by_acl: dict[str, int] = {}
         policies_by_raw = {policy.raw: policy for policy in model.security_policies}
@@ -515,6 +563,16 @@ class CiscoAsaParser(HeuristicParser):
                 named = rule_names.get(identifier)
                 if named:
                     policy.name = named
+                else:
+                    # The Action tracker lists the manager's rule-id, so the
+                    # report must show it too or the two cannot be matched.
+                    # The entry keeps its own line-number name: entries of one
+                    # rule stay distinct, so how findings group is unchanged.
+                    label = rule_labels.get(identifier)
+                    policy.name = (
+                        f"{policy.name} - {label} (rule-id {identifier})"
+                        if label else f"{policy.name} (rule-id {identifier})"
+                    )
             binding = bindings.get(acl_name.lower())
             if binding:
                 policy.attached_interface, policy.direction, logical_interface = binding

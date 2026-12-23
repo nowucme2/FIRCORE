@@ -173,10 +173,10 @@ class AiExplanationEngine:
     def _recommend(self, finding: Finding) -> str:
         if finding.recommendation_override:
             return finding.recommendation_override
+        vendor_hint = f"{finding.device_type or ''} {finding.context_type or ''}".lower()
         catalog_recommendation = self._catalog_recommendation(finding)
         if catalog_recommendation:
-            return catalog_recommendation
-        vendor_hint = f"{finding.device_type or ''} {finding.context_type or ''}".lower()
+            return vendor_clauses_only(catalog_recommendation, vendor_hint)
         if "permissive" in finding.title.lower():
             if "fortinet" in vendor_hint:
                 return (
@@ -228,3 +228,42 @@ class AiExplanationEngine:
 
     def _summarize(self, finding: Finding) -> str:
         return f"{finding.severity.value.title()} finding: {finding.title}."
+
+
+#: Words a multi-vendor recommendation clause starts with, per vendor family.
+_CLAUSE_VENDORS = {
+    "cisco": ("asa", "ftd", "cisco", "ios"),
+    "firepower": ("asa", "ftd", "cisco"),
+    "fortinet": ("fortigate", "fortios"),
+    "forti": ("fortigate", "fortios"),
+    "palo": ("pan-os", "palo alto"),
+    "pan-os": ("pan-os", "palo alto"),
+    "sophos": ("sophos", "sfos"),
+    "check point": ("check point", "gaia"),
+    "juniper": ("junos", "srx", "juniper"),
+    "sonicwall": ("sonicwall", "sonicos"),
+}
+_ALL_CLAUSE_WORDS = tuple({word for words in _CLAUSE_VENDORS.values() for word in words})
+
+
+def vendor_clauses_only(text: str, vendor_hint: str) -> str:
+    """Keep only this device's clause of a recommendation written for every vendor.
+
+    "...interface: ASA 'ip verify ...'; FortiGate 'set src-check enable'." on
+    a Cisco device put FortiGate and PAN-OS steps in the client's tracker.
+    Text without such a list, or with no clause for this vendor, is unchanged.
+    """
+    words = next((value for key, value in _CLAUSE_VENDORS.items() if key in vendor_hint), None)
+    if not words or ": " not in text:
+        return text
+    lead, rest = text.split(": ", 1)
+    end = rest.find(". ")
+    listed, tail = (rest, "") if end < 0 else (rest[:end], rest[end + 1 :])
+    clauses = [clause.strip() for clause in listed.split(";")]
+    if len(clauses) < 2 or not all(clause.lower().startswith(_ALL_CLAUSE_WORDS) for clause in clauses):
+        return text
+    kept = [clause for clause in clauses if clause.lower().startswith(words)]
+    if not kept:
+        return text
+    body = "; ".join(kept).rstrip(".")
+    return f"{lead}: {body}.{tail}" if tail else f"{lead}: {body}."

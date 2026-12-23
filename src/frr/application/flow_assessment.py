@@ -79,6 +79,11 @@ class FlowTestCase:
     severity: Severity
     remediation: str
     matcher: Matcher
+    #: What the report says was found, in plain words. ``question`` is the
+    #: test an assessor runs; a finding states the result, it does not ask.
+    statement: str = ""
+    #: Why the condition matters, for the report's Impact section.
+    impact: str = ""
     nipper_issue: str | None = None
     scope_note: str = ""
     #: Exactly what the test case looked for, as ``service (proto/port)``.
@@ -295,13 +300,19 @@ def _any_protocol(policy: SecurityPolicy) -> _Match | None:
     return _Match(f"Service permits every IP protocol, including GRE and ESP: {', '.join(sorted(set(matched))[:4])}")
 
 
+#: Ranges up to this many ports are a service's own paired ports (Wazuh
+#: 1514-1515, Kafka 9092-9093, SIP 5060-5061, NetBIOS 137-139), not a wide
+#: opening. Reporting them put every such rule in the "port range" finding.
+NARROW_PORT_RANGE = 10
+
+
 def _port_range(policy: SecurityPolicy) -> _Match | None:
     spans = []
     for shape in _service_shapes(policy.services):
         if shape.is_any:
             continue
         for low, high in shape.ports:
-            if high > low:
+            if high - low + 1 > NARROW_PORT_RANGE:
                 spans.append(f"{shape.raw} ({low}-{high}, {high - low + 1} ports)")
     return _Match(f"Service opens a port range: {', '.join(sorted(set(spans))[:4])}") if spans else None
 
@@ -337,6 +348,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-001",
         title="Allow rule permits any source address",
         question="Does any enabled allow rule accept traffic from any source address?",
+        statement="Firewall allow rules accept traffic from any source address, so anyone who can reach the firewall can use them.",
+        impact="Any host, including untrusted or compromised systems, can reach the destinations these rules protect. This widens the attack surface and makes it easier for an attacker to probe and attack internal systems.",
         category="Address scope",
         severity=Severity.HIGH,
         remediation="Replace the unrestricted source with the specific hosts, groups or networks that need the access.",
@@ -347,6 +360,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-002",
         title="Allow rule permits any destination address",
         question="Does any enabled allow rule permit traffic to any destination address?",
+        statement="Firewall allow rules permit traffic to any destination address instead of to named hosts or networks.",
+        impact="Systems allowed through these rules can reach every network behind the firewall, not only the servers they need. An attacker who controls one of those systems can move to other parts of the network.",
         category="Address scope",
         severity=Severity.HIGH,
         remediation="Name the destination hosts or networks the rule is meant to reach.",
@@ -357,6 +372,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-003",
         title="Allow rule permits any source to any destination",
         question="Does any enabled allow rule leave both address dimensions unrestricted?",
+        statement="Firewall allow rules leave both the source and the destination unrestricted (any to any).",
+        impact="Only the service setting limits these rules, so they do not separate one network from another. An attacker can move freely between network zones on the permitted services.",
         category="Address scope",
         severity=Severity.HIGH,
         remediation="Restrict at least one address dimension; a rule limited only by service is not a segmentation control.",
@@ -367,6 +384,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-004",
         title="Allow rule permits any source to any destination on any service",
         question="Does any enabled allow rule leave source, destination and service all unrestricted?",
+        statement="Firewall allow rules permit any source to reach any destination on any service. These rules allow all traffic.",
+        impact="These rules switch off the firewall for the traffic they match, and every rule below them has no effect. An attacker can reach any system on any port, which can lead to full network compromise.",
         category="Address scope",
         severity=Severity.CRITICAL,
         remediation="Remove the rule or replace it with the specific flows it was added for. An any/any/any allow defeats the rulebase below it.",
@@ -378,6 +397,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-005",
         title="Allow rule permits a whole subnet as source",
         question=f"Does any enabled allow rule accept traffic from a network wider than a /{IPV4_SEGMENT_PREFIX}?",
+        statement=f"Firewall allow rules accept traffic from whole networks larger than a /{IPV4_SEGMENT_PREFIX}, instead of from the specific hosts that need access.",
+        impact="Every system in those large networks gets the access, not only the ones that need it. If any one of them is compromised, the attacker inherits the same access.",
         category="Address scope",
         severity=Severity.MEDIUM,
         remediation="Narrow the source to the hosts that need the access, or split the rule per segment.",
@@ -389,6 +410,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-006",
         title="Allow rule permits a whole subnet as destination",
         question=f"Does any enabled allow rule permit traffic to a network wider than a /{IPV4_SEGMENT_PREFIX}?",
+        statement=f"Firewall allow rules permit traffic to whole networks larger than a /{IPV4_SEGMENT_PREFIX}, instead of to the specific hosts that need to be reached.",
+        impact="Many more systems are reachable than the business need requires. An attacker can use these rules to scan and attack systems that were never meant to be exposed.",
         category="Address scope",
         severity=Severity.MEDIUM,
         remediation="Name the destination hosts, or split the rule per destination segment.",
@@ -400,6 +423,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-007",
         title="Allow rule permits a network address range as source",
         question="Does any enabled allow rule accept traffic from an address range object?",
+        statement="Firewall allow rules accept traffic from address ranges.",
+        impact="Ranges often grow or outlive their purpose, so addresses that no longer need access may still have it. Reused or reassigned addresses in the range can gain unintended access.",
         category="Address scope",
         severity=Severity.LOW,
         remediation="Confirm every address in the range still requires the access, and shorten the range when it does not.",
@@ -410,6 +435,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-008",
         title="Allow rule permits a network address range as destination",
         question="Does any enabled allow rule permit traffic to an address range object?",
+        statement="Firewall allow rules permit traffic to address ranges.",
+        impact="Ranges often cover more systems than intended, so hosts that should not be reachable may be exposed. New systems placed in the range become reachable without review.",
         category="Address scope",
         severity=Severity.LOW,
         remediation="Confirm every address in the range still needs to be reachable, and shorten the range when it does not.",
@@ -423,6 +450,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         # reports it.
         title="Allow rule permits any service",
         question="Does any enabled allow rule place no port restriction on the traffic?",
+        statement="Firewall allow rules permit traffic on any port instead of only the ports the application needs.",
+        impact="Every service on the destination systems is reachable, including administrative, database and file-sharing services. This greatly increases the attack surface and the chance of unauthorised access.",
         category="Service scope",
         severity=Severity.HIGH,
         remediation="Replace the unrestricted service with the specific ports the application uses.",
@@ -433,6 +462,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-010",
         title="Allow rule permits any IP protocol",
         question="Does any enabled allow rule permit every IP protocol rather than a named transport?",
+        statement="Firewall allow rules permit every IP protocol instead of a named protocol such as TCP or UDP.",
+        impact="Protocols such as GRE and ESP, and any service on any port, pass through these rules. Attackers can use the extra protocols for tunnelling or to reach services that were never meant to be exposed.",
         category="Service scope",
         severity=Severity.HIGH,
         remediation="Set the service to the transport and ports required; an IP-layer service also carries GRE, ESP and every other protocol.",
@@ -443,6 +474,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-011",
         title="Allow rule permits a port range",
         question="Does any enabled allow rule open a contiguous range of ports?",
+        statement="Firewall allow rules open ranges of ports instead of individual ports.",
+        impact="Services listening on any port in the range are reachable, including ones nobody meant to expose. Wide ranges also make it harder to see what the rule is really for.",
         category="Service scope",
         severity=Severity.MEDIUM,
         remediation="Confirm the whole range is required. Ephemeral ranges such as 49152-65535 rarely need to be opened inbound.",
@@ -453,6 +486,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-012",
         title="Allow rule permits ICMP",
         question="Does any enabled allow rule permit ICMP across the boundary?",
+        statement="Firewall allow rules permit ICMP (ping and related messages) across network boundaries.",
+        impact="Attackers can use ICMP to discover live hosts and map the network. In some cases it can also be used to tunnel data out of the network.",
         category="Service scope",
         severity=Severity.LOW,
         remediation="Limit ICMP to the types required for path MTU discovery and diagnostics, and to the hosts that need it.",
@@ -463,6 +498,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-013",
         title="Allow rule exposes administrative services",
         question="Does any enabled allow rule permit remote-administration protocols across the boundary?",
+        statement="Firewall allow rules permit remote-administration services, such as SSH, RDP, Telnet or SNMP, across network boundaries.",
+        impact="Management interfaces are reachable from more places than necessary. An attacker can try to guess or reuse passwords, or exploit flaws in these services, to take control of servers and network devices.",
         category="Service exposure",
         severity=Severity.HIGH,
         remediation="Restrict administrative protocols to a management network and require a jump host.",
@@ -475,6 +512,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-014",
         title="Allow rule exposes clear-text services",
         question="Does any enabled allow rule permit protocols that carry credentials or payload unencrypted?",
+        statement="Firewall allow rules permit services that send data and passwords unencrypted, such as Telnet, FTP, HTTP or LDAP.",
+        impact="Anyone able to watch the network traffic can read the data and capture usernames and passwords. Captured credentials can then be used to access other systems.",
         category="Service exposure",
         severity=Severity.HIGH,
         remediation="Move the flow to the encrypted equivalent (SSH, HTTPS, SFTP, LDAPS) and remove the clear-text rule.",
@@ -487,6 +526,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-015",
         title="Allow rule exposes potentially sensitive services",
         question="Does any enabled allow rule permit database, directory or file-sharing services across the boundary?",
+        statement="Firewall allow rules permit database, directory and file-sharing services, such as SQL, LDAP, Kerberos and SMB, across network boundaries.",
+        impact="These services hold or control access to sensitive data. Unrestricted access could lead to unauthorised data access, theft of credentials, information disclosure and attackers moving between network segments.",
         category="Service exposure",
         severity=Severity.HIGH,
         remediation="Confirm each flow is required, restrict it to named hosts, and front the service with an application tier where possible.",
@@ -499,6 +540,8 @@ TEST_CASES: tuple[FlowTestCase, ...] = (
         id="FRR-FLOW-016",
         title="Allow rule exposes potentially unnecessary services",
         question="Does any enabled allow rule permit legacy diagnostic or information services?",
+        statement="Firewall allow rules permit old diagnostic or information services, such as echo, chargen, finger or RPC, that are rarely needed.",
+        impact="These services leak information about the systems and have a history of security flaws. Some can be abused to flood the network or to reach other services.",
         category="Service exposure",
         severity=Severity.MEDIUM,
         remediation="Remove these services from the rule and disable them on the hosts behind it.",
@@ -514,6 +557,8 @@ RULEBASE_TEST_CASE = FlowTestCase(
     id="FRR-FLOW-017",
     title="Rule list ends with a logged deny-all",
     question="Does every rulebase terminate in an explicit deny-all rule that logs?",
+    statement="The firewall rule list does not end with an explicit deny-all rule that logs dropped traffic.",
+    impact="Traffic that no rule allows is still dropped, but no record is kept. Port scans and blocked attack attempts go unnoticed, and investigations after an incident have less evidence.",
     category="Rulebase structure",
     severity=Severity.MEDIUM,
     remediation="Add a final deny-all rule with logging enabled so that rejected traffic is recorded rather than dropped silently by the implicit default.",
@@ -609,6 +654,8 @@ class FlowAssessmentBuilder:
             id=test_case.id,
             title=test_case.title,
             question=test_case.question,
+            statement=test_case.statement,
+            impact=test_case.impact,
             nipper_issue=test_case.nipper_issue,
             category=test_case.category,
             severity=test_case.severity,
@@ -629,18 +676,34 @@ class FlowAssessmentBuilder:
         )
 
     def _fail_rationale(self, matched: int, implied: int, total: int) -> str:
+        # Written for the report reader: what was counted, in plain words.
+        # "Directly" means the rule names the service or address; the other
+        # rules permit it only because they allow every service, and are
+        # fixed by restricting that.
+        def share(count: int) -> str:
+            if count == total:
+                return "The only enabled allow rule" if total == 1 else f"All {total} enabled allow rules"
+            return f"{count} of the {total} enabled allow {count_noun(total, 'rule')}"
+
+        def verb(count: int, one: str, many: str) -> str:
+            return one if count == 1 else many
+
         if matched and implied:
             return (
-                f"{matched} of {total} enabled allow {count_noun(total, 'rule')} name the condition directly; a further "
-                f"{implied} permit it by implication because their service is unrestricted. "
-                "Remediate the named rules first."
+                f"{share(matched)} {verb(matched, 'permits', 'permit')} this directly and "
+                f"{verb(matched, 'is', 'are')} listed below; fix {verb(matched, 'it', 'these')} first. "
+                f"{verb(implied, 'One more rule', f'Another {implied} rules')} {verb(implied, 'allows', 'allow')} any service, "
+                f"so {verb(implied, 'it permits', 'they permit')} this too."
             )
         if matched:
-            return f"{matched} of {total} enabled allow {count_noun(total, 'rule')} match this condition."
+            return (
+                f"{share(matched)} {verb(matched, 'permits', 'permit')} this and "
+                f"{verb(matched, 'is', 'are')} listed below."
+            )
         return (
-            f"No rule names the condition, but {implied} of {total} enabled allow {count_noun(total, 'rule')} permit it "
-            "by implication because their service is unrestricted. Restricting those services "
-            "resolves this test case."
+            f"No rule permits this directly, but {share(implied)[0].lower() + share(implied)[1:]} {verb(implied, 'allows', 'allow')} any "
+            f"service, so {verb(implied, 'it permits', 'they permit')} this too. Restricting "
+            f"{verb(implied, 'that rule', 'those rules')} to the ports needed fixes this."
         )
 
     def _evaluate_rulebase(self, context: CommonFirewallModel) -> FlowTestResult:
@@ -651,6 +714,8 @@ class FlowAssessmentBuilder:
                 id=test_case.id,
                 title=test_case.title,
                 question=test_case.question,
+                statement=test_case.statement,
+                impact=test_case.impact,
                 nipper_issue=test_case.nipper_issue,
                 category=test_case.category,
                 severity=test_case.severity,
@@ -695,6 +760,8 @@ class FlowAssessmentBuilder:
             id=test_case.id,
             title=test_case.title,
             question=test_case.question,
+            statement=test_case.statement,
+            impact=test_case.impact,
             nipper_issue=test_case.nipper_issue,
             category=test_case.category,
             severity=test_case.severity,

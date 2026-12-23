@@ -47,6 +47,9 @@ function renderResult() {
     "Controls marked MANUAL could not be settled from the export and require assessor evidence " +
       "before the final security conclusion is closed."
   );
+  // A configuration extracted from a Word/PDF document says so first: line
+  // numbers refer to the extracted copy, not to the document's pages.
+  if (result.source_document?.summary) parts.unshift(result.source_document.summary);
   elements.summaryBlock.textContent = result.review_type === "rescan" ? result.summary : parts.join(" ");
   paintHeadlineMetrics(result, findings);
   state.lastReport = null;
@@ -73,6 +76,7 @@ function renderResult() {
   renderCompliance(result.compliance_summary);
   renderRelationships();
   renderFlowTestCases(result.flow_assessment);
+  renderUnderstanding(result);
 }
 
 function renderReportLocation() {
@@ -786,6 +790,7 @@ function paintFindingPanel() {
     // text -- the same on every instance of it -- is folded away beneath.
     overview: `
       ${target ? `<div class="finding-target">${target}</div>` : ""}
+      ${renderExplanation(finding.explanation)}
       ${plan
         ? `<div class="plan-summary${finding.rule_relation?.verdict_kind === "conflict_permits" ? " plan-serious" : ""}">
             <p class="plan-action"><strong>What to do:</strong> ${escapeHtml(finding.rule_relation ? finding.rule_relation.verdict : plan.action)}</p>
@@ -886,10 +891,13 @@ function switchResultTab(tabName) {
   const showChecklist = tabName === "checklist";
   const showCompliance = tabName === "compliance";
   const showAssistant = tabName === "assistant";
+  const showUnderstanding = tabName === "understanding";
   elements.findingsTabButton.classList.toggle(
     "active",
-    !showReview && !showInventory && !showCoverage && !showChecklist && !showCompliance && !showAssistant
+    !showReview && !showInventory && !showCoverage && !showChecklist && !showCompliance && !showAssistant && !showUnderstanding
   );
+  elements.understandingTabButton?.classList.toggle("active", showUnderstanding);
+  elements.understandingTabPanel?.classList.toggle("hidden", !showUnderstanding);
   elements.ruleReviewTabButton?.classList.toggle("active", showReview);
   elements.relationshipTabPanel?.classList.toggle("hidden", !showReview);
   if (showReview) paintRuleReview();
@@ -900,7 +908,7 @@ function switchResultTab(tabName) {
   elements.assistantTabButton.classList.toggle("active", showAssistant);
   elements.findingsTabPanel.classList.toggle(
     "hidden",
-    showReview || showInventory || showCoverage || showChecklist || showCompliance || showAssistant
+    showReview || showInventory || showCoverage || showChecklist || showCompliance || showAssistant || showUnderstanding
   );
   elements.inventoryTabPanel.classList.toggle("hidden", !showInventory);
   elements.coverageTabPanel.classList.toggle("hidden", !showCoverage);
@@ -1253,5 +1261,27 @@ function renderFlowAssessment(summary) {
         </table>
       </div>
       <p class="muted-text"><strong>Rules</strong> counts the rules that name the condition. <strong>Implied</strong> counts rules that permit it only because their service is unrestricted; those are resolved by the any-port and any-protocol test cases. <strong>Disabled</strong> counts rules that permit no traffic today but would match if re-enabled &mdash; they never change the result, and are reported in full under FRR-POLICY-019.</p>
+    </section>`;
+}
+
+// The finding in plain words: what was found, the proof lines as sentences,
+// the points a reader would otherwise have to work out, and where to fix it.
+// Written by the review from proven facts (no AI); `generated_by` says so.
+function renderExplanation(explanation) {
+  if (!explanation || !explanation.summary) return "";
+  // `code` spans keep config statements legible inside the sentences.
+  const text = (value) => escapeHtml(value).replace(/`([^`]+)`/g, "<code>$1</code>");
+  const chain = (explanation.chain || []).length
+    ? `<h5>How the configuration shows it</h5><ol>${explanation.chain.map((line) => `<li>${text(line)}</li>`).join("")}</ol>`
+    : "";
+  const notes = (explanation.notes || []).length
+    ? `<h5>Points to note</h5><ul>${explanation.notes.map((line) => `<li>${text(line)}</li>`).join("")}</ul>`
+    : "";
+  const fix = explanation.fix_at ? `<h5>Where to fix it</h5><p>${text(explanation.fix_at)}</p>` : "";
+  const source = explanation.generated_by === "ai" ? "Reviewed AI wording" : "Written from the configuration";
+  return `<section class="finding-explanation">
+      <h4>Explanation <span>${escapeHtml(source)}</span></h4>
+      <p class="explanation-summary">${text(explanation.summary)}</p>
+      ${chain}${notes}${fix}
     </section>`;
 }

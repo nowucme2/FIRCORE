@@ -123,6 +123,9 @@ class ReviewResponse(BaseModel):
     stored_files: list[StoredFileResponse] = []
     history_item: ReviewHistoryItemResponse | None = None
     warnings: list[str] = []
+    #: The configuration extracted from an uploaded Word/PDF document, so the
+    #: page can show it: evidence line numbers refer to it, not to the document.
+    extracted_config: str | None = None
 
 
 class ManualValidationUpdateRequest(BaseModel):

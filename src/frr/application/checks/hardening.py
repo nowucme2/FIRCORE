@@ -31,7 +31,7 @@ class _HardeningItemCheck(DeterministicCheck):
             self.finding(
                 finding_id=f"{self.id}:{item.subject}",
                 evidence=[_hardening_evidence(item, f"{self.location}.{item.subject}")],
-                title_values={"subject": item.subject},
+                title_values={"subject": item.label or item.subject},
             )
             for item in getattr(model.hardening, self.field_name)
         ]
